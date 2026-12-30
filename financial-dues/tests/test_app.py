@@ -35,6 +35,7 @@ def variant(tmp,name,src,edit):
     wb=openpyxl.load_workbook(src); ws=wb.active; key='قيمة أمر الصرف' if src==A else 'قيمة المطالبة'; h=next(c.row for row in ws.iter_rows() for c in row if c.value and str(c.value).strip()==key)
     col={str(c.value).strip():c.column for c in ws[h] if c.value}; edit(ws,h,col); f=os.path.join(tmp,name+'.xlsx'); wb.save(f); return f
 
+HEADS=['إجمالي قيمة المطالبات (ر.س)','إجمالي عدد المطالبات','عدد العقود','عدد المقاولين','أوامر صرف بلا سيولة (ر.س)','معتمدة بلا أوامر صرف (ر.س)','ذات أولوية حرجة أو عالية (ر.س)'] # ثابتة بطلب الجهة
 LOOK="""()=>{const c=(q,...k)=>{const e=document.querySelector(q);if(!e)return [q,null];const x=getComputedStyle(e);return [q,...k.map(y=>x[y])]};go('dash');
  return [c('body','backgroundColor','fontSize','direction'),c('.rail','backgroundColor','width'),c('.logo','backgroundColor','borderBottomColor'),c('#nav [aria-current]','backgroundColor','color','fontSize'),c('#band','backgroundColor','backgroundSize','borderBottomColor','paddingTop'),c('.pt0','display'),c('h1','fontSize','color','fontWeight'),c('.strip','gridTemplateColumns','borderRadius'),c('.kc','backgroundColor'),c('#band .kc b','fontSize','color'),c('.panel','backgroundColor','borderRadius','paddingTop'),c('.foot img','display'),getComputedStyle(document.querySelector('#band')).backgroundImage.length>20,[...document.querySelectorAll('#band .kc')].map(e=>Math.round(e.getBoundingClientRect().x)).every((x,i,a)=>!i||x<a[i-1])]}"""
 LOOKREF=[['body','rgb(243, 245, 246)','15px','rtl'],['.rail','rgb(48, 65, 90)','262px'],['.logo','rgb(255, 255, 255)','rgb(147, 192, 69)'],['#nav [aria-current]','rgb(255, 255, 255)','rgb(48, 65, 90)','14.5px'],['#band','rgb(58, 86, 93)','cover','rgb(147, 192, 69)','26px'],['.pt0','block'],['h1','33px','rgb(255, 255, 255)','700'],None,['.kc','rgb(255, 255, 255)'],['#band .kc b','30px','rgb(4, 118, 74)'],['.panel','rgb(255, 255, 255)','4px','22px'],['.foot img','block'],True,True]
@@ -46,6 +47,7 @@ def pages(s):
     p=s.p; s.ok('الفتح الأول بلا أي بيانات',s.ev('[M.recs.length,D.raw.A,D.raw.B,typeof demoRaw]'),[0,None,None,'undefined'])
     for t in PAGES: s.go(t); s.ok(f'صفحة {t} قبل الرفع ليست فارغة',len(p.inner_text('#main'))>15)
     s.ok('ملفات التصميم لم تتغير',[l.split()[1] for l in open(os.path.join(R,'tests','design.sha256')) if hashlib.sha256(open(os.path.join(R,l.split()[1]),'rb').read()).hexdigest()!=l.split()[0]],[])
+    s.go('dash'); s.ok('عناوين اللوحة الثابتة دون بيانات',[p.locator('#band .kc>span').all_inner_texts(),p.locator('#band .kc small').all_inner_texts(),p.inner_text('#band .eb>span')],[HEADS,['0.00','\xa0','\xa0','\xa0','0 مطالبة','0 مطالبة','0 مطالبة'],'لوحة المعلومات التنفيذية'])
     look(s,p,'التصميم دون بيانات'); s.ok('حالة عدم وجود بيانات',[p.inner_text('h1'),p.locator('#band .nm').all_inner_texts(),p.is_visible('#demo'),p.inner_text('#demo')],['لم تُرفع بيانات بعد',['0']*7,True,'لم تُرفع بيانات بعد. ارفعوا ملفيكم من صفحة «تحديث البيانات».'])
     s.both(); bad=[]; look(s,p,'التصميم بعد رفع البيانات')
     for t in PAGES:
@@ -65,8 +67,8 @@ def pages(s):
     s.go('dash'); k=p.locator('#band .kc').all_inner_texts(); s.ok('سبع بطاقات وستة مربعات',[len(k),p.locator('#main .panel').count()],[7,6])
     s.ok('البطاقات من البيانات',[f'{TOT:,.2f}' in k[0],str(X['n']) in k[1],str(X['ncon']) in k[2],str(X['nctr']) in k[3],'40' in k[4],'55' in k[5]],[True]*6)
     s.ok('كل بطاقة تفتح التفاصيل',p.locator('#band button.kc[data-go]').count(),7)
-    s.ok('تسميات البطاقات',p.locator('#band .kc>span').all_inner_texts(),['إجمالي قيمة المستحقات (ر.س)','إجمالي عدد المستحقات','عدد العقود','عدد المقاولين','أوامر صرف بلا سيولة (ر.س)','مستحقات معتمدة بلا أوامر صرف (ر.س)','ذات أولوية حرجة أو عالية (ر.س)'])
-    s.ok('صيغة الأرقام والنسب',[k[4].split('\n')[-1],s.ev("[1,2,3,11,57,86,100,152,211].map(n=>plural(n,CL))")],['40 مستحقاً · 38.1%',['مستحق واحد','مستحقان','3 مستحقات','11 مستحقاً','57 مستحقاً','86 مستحقاً','100 مستحق','152 مستحقاً','211 مستحقاً']])
+    s.ok('تسميات البطاقات',p.locator('#band .kc>span').all_inner_texts(),HEADS)
+    s.ok('صيغة الأرقام والنسب',[k[4].split('\n')[-1],s.ev("[1,2,3,11,57,86,100,152,211].map(n=>plural(n,CL))")],['40 مطالبة · 38.1%',['مستحق واحد','مستحقان','3 مستحقات','11 مستحقاً','57 مستحقاً','86 مستحقاً','100 مستحق','152 مستحقاً','211 مستحقاً']])
     READ="""()=>{const bad=[];for(const c of document.querySelectorAll('#band .kc')){const r=c.getBoundingClientRect();let prev=-1e9;for(const e of c.querySelectorAll('.nm,.u,:scope>span,.dt')){const g=document.createRange();g.selectNodeContents(e);const q=[...g.getClientRects()],x=Math.min(...q.map(a=>a.left)),y=Math.max(...q.map(a=>a.right)),t=Math.min(...q.map(a=>a.top)),b=Math.max(...q.map(a=>a.bottom));if(x<r.left+4||y>r.right-4||b>r.bottom||t<prev-6||parseFloat(getComputedStyle(e).fontSize)<(e.className==='dt'?11:15))bad.push([innerWidth,e.className,e.textContent,Math.round(x-r.left),Math.round(r.right-y),Math.round(t-prev)]);prev=b}
       for(const b of c.querySelectorAll('.dt bdi[dir=ltr]')){const n=b.firstChild,g=document.createRange(),z=n.length;g.setStart(n,z-1);g.setEnd(n,z);const p=g.getBoundingClientRect().left;g.setStart(n,0);g.setEnd(n,1);if(p<=g.getBoundingClientRect().left)bad.push(['نسبة منعكسة',b.textContent])}}
       for(const e of document.querySelectorAll('#band h1,#band .eb>span,#band .meta i'))if(e.scrollWidth>e.clientWidth+1)bad.push([innerWidth,e.textContent]);return bad}"""
@@ -91,7 +93,7 @@ def priority(s):
         s.go(t); x=p.inner_text('#main')+' '.join(s.ev("[...document.querySelectorAll('.wi')].map(e=>e.value)")); w=W2 if t in('fb','rb') else W
         if w not in x or ('عالية' if t in('fb','rb') else 'حرجة') not in x: miss.append(t)
     s.ok('الأولوية وسببها يظهران في كل الصفحات',miss,[])
-    v=s.ev(f"['{ka}','{kb}'].map(k=>M.byKey.get(k).value).reduce((a,b)=>a+b)"); s.go('dash'); k=p.locator('#band .kc').nth(6).inner_text(); s.ok('بطاقة حرجة أو عالية',['مستحقان' in k,s.ev(f"r2(sumOf(M.recs.filter(isHigh)))")],[True,round(v,2)])
+    v=s.ev(f"['{ka}','{kb}'].map(k=>M.byKey.get(k).value).reduce((a,b)=>a+b)"); s.go('dash'); k=p.locator('#band .kc').nth(6).inner_text(); s.ok('بطاقة حرجة أو عالية',['مطالبتان' in k,s.ev(f"r2(sumOf(M.recs.filter(isHigh)))")],[True,round(v,2)])
     p.locator('#band .kc').nth(6).click(); s.ok('رابط البطاقة يفتح المستحقين',[s.ev('V.tab'),p.locator('[data-tw=pri] tbody tr').count()],['pri',2])
     s.ev('V.f=F0()'); s.go('pri'); s.ok('الترتيب حسب التصنيف اليدوي',s.ev("[...document.querySelectorAll('[data-pri]')].slice(0,3).map(e=>e.value)"),['حرجة','عالية','غير محددة'])
     s.ok('أعمدة صفحة الترتيب',p.locator('[data-tw=pri] thead th').all_inner_texts().__len__(),9)
