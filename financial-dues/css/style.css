@@ -73,3 +73,8 @@ textarea{width:100%;font:inherit;border:1px solid #8893A3;border-radius:4px;padd
 .bar em.bp1{background:#B42323}.bar em.bp2{background:#CF5415}.bar em.bp3{background:#E3B23C}.bar em.bp4{background:#04764A}.bar em.bp5{background:#A3ABB8}.kc b small.u{font-size:17px;font-weight:600}
 .acts{display:inline-flex;gap:6px}#dlg fieldset{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:860px){#dlg fieldset{grid-template-columns:minmax(0,1fr)}}
 .wide table{min-width:1680px}.wide td{vertical-align:top}.wide{max-height:78vh;overflow:auto}
+
+/* إصلاحات العرض: عناوين القائمة على الجوال، ومؤشرات الشريط، والطباعة */
+#band .strip .kc{padding-inline:12px}#band .kc b{white-space:nowrap}.kc b small.u{font-size:14px}
+@media(max-width:860px){#nav .ng{grid-column:1/-1}}
+@media print{#band{padding:14px 18px}#band .strip{grid-template-columns:repeat(7,minmax(0,1fr))}#band .kc b{font-size:20px}#band .kc span{font-size:12px}h1.big{font-size:22px}.bars{--lw:170px!important}.bar{grid-template-columns:var(--lw) minmax(0,1fr) 132px}main{gap:12px}.g{gap:12px}.panel{padding:12px 14px}}

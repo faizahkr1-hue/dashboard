@@ -3,14 +3,14 @@
 /* ===== تنظيف وتوحيد ===== */
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const AD=s=>String(s??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
-const clean=s=>AD(s).replace(/\u0640/g,'').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\u00a0]/g,' ').replace(/\s+/g,' ').trim();
+const clean=s=>AD(s).replace(/\u0640/g,'').replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\u00a0]/g,' ').replace(/\s+/g,' ').trim();
 const HK=s=>clean(s).replace(/[\s:]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه');
 const keyNo=s=>clean(s).replace(/\s/g,'').replace(/[–—_\\\/]/g,'-').replace(/\.0+$/,'').toUpperCase();
 const keyName=s=>clean(s).replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة(?=\s|$)/g,'ه').replace(/[«»"'().،,\-]/g,' ').replace(/\s+/g,' ').trim();
 const shape=s=>keyNo(s).replace(/\d/g,'9').replace(/[A-Z]/g,'A').replace(/[\u0600-\u06FF]/g,'ع');
 const BLANK=new Set(['','-','—','لا يوجد','غير معروف','غيرمعروف','n/a','na','null','0']);
 const isBlankName=s=>BLANK.has(clean(s).toLowerCase());
-function money(v){ if(typeof v==='number') return isFinite(v)?v:null; let s=AD(v).replace(/[٬,\s]/g,'').replace('٫','.').replace(/ر\.?س\.?|ريال|SAR/gi,''); if(/^\(.*\)$/.test(s)) s='-'+s.slice(1,-1); if(s===''||!/^-?\d*\.?\d+$/.test(s)) return null; return Number(s); }
+function money(v){ if(typeof v==='number') return isFinite(v)?v:null; let s=AD(v).replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[٬،,\s]/g,'').replace('٫','.').replace('−','-').replace(/ر\.?س\.?|ريال|SAR|\u20c1/gi,''); if(/^\(.*\)$/.test(s)) s='-'+s.slice(1,-1); if(s===''||!/^-?\d*\.?\d+$/.test(s)) return null; return Number(s); }
 const r2=x=>Math.round(x*100)/100;
 
 /* ===== قراءة الورقة الخام ===== */
@@ -61,6 +61,8 @@ function compute(D){
   const [ctrName,ctrSp]=pick(r=>r.xk,r=>r.xk==='∅'?'':r.ctrRaw), [conNo]=pick(r=>r.ck,r=>r.ck==='∅'?'':r.contract), [,conSp]=pick(r=>r.ck,r=>r.ck==='∅'?'':r.conSpell), [conName]=pick(r=>r.ck,r=>r.cname), [itName]=pick(r=>r.ik,r=>r.itemName), [itNo]=pick(r=>r.ik,r=>r.itemNo);
   recs.forEach(r=>{ r.contractor=r.xk==='∅'?'مقاول غير معروف':ctrName.get(r.xk); r.conNo=r.ck==='∅'?'بدون رقم عقد':conNo.get(r.ck); r.conName=conName.get(r.ck)||r.cname||'—';
     r.itNo=itNo.get(r.ik)||r.itemNo||''; r.itName=itName.get(r.ik)||r.itemName||''; r.itLabel=r.ik==='∅'?'بند غير محدد':[r.itNo,r.itName].filter(Boolean).join(' — '); });
+  /* المحذوف خارج الحساب، وتُعبأ حقوله للعرض في سجل التعديلات وجودة البيانات فقط */
+  gone.forEach(r=>{ r.value=money(r.valRaw); r.uid=r.idRaw||`${r.src==='A'?'F1':'F2'}-${String(r.n).padStart(4,'0')}`; r.gen=!r.idRaw; r.contractor=isBlankName(r.ctrRaw)?'مقاول غير معروف':r.ctrRaw; r.conNo=isBlankName(r.contract)?'بدون رقم عقد':r.contract; r.itLabel=(r.src==='A'?[r.inNo,r.inName].filter(Boolean).join(' — '):r.inAny)||'بند غير محدد'; });
   /* المعرف الفريد */
   for(const src of ['A','B']){ const c=new Map(); recs.filter(r=>r.src===src).forEach(r=>{ const k=r.idRaw?keyNo(r.idRaw):''; if(k) c.set(k,(c.get(k)||0)+1); });
     const seen=new Map(), lab=src==='A'?'الرقم المرجعي لأمر الصرف':'رقم المطالبة';
