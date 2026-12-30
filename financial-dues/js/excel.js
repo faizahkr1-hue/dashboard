@@ -1,7 +1,7 @@
 'use strict';
 /* ===== قراءة وكتابة إكسل داخل المتصفح دون مكتبات ===== */
 const CRC=(()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0;}return b=>{let c=~0;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return ~c>>>0;};})();
-function zip(files){
+function zip(files,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'){
   const te=new TextEncoder(), out=[], cd=[]; let off=0;
   for(const [name,txt] of files){
     const n=te.encode(name), d=te.encode(txt), crc=CRC(d), h=new DataView(new ArrayBuffer(30));
@@ -12,17 +12,17 @@ function zip(files){
   }
   const cl=cd.reduce((s,x)=>s+x.length,0), e=new DataView(new ArrayBuffer(22));
   e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cl,true);e.setUint32(16,off,true);
-  return new Blob([...out,...cd,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  return new Blob([...out,...cd,new Uint8Array(e.buffer)],{type:mime});
 }
-async function unzip(buf){
+async function unzip(buf,want=/\.(xml|rels)$/){
   const v=new DataView(buf), u=new Uint8Array(buf), td=new TextDecoder(); let e=buf.byteLength-22;
   while(e>=0 && v.getUint32(e,true)!==0x06054b50) e--;
-  if(e<0) throw Error('الملف ليس ملف إكسل صالحًا (xlsx)');
+  if(e<0) throw Error('الملف ليس ملفًا صالحًا أو أنه ناقص');
   const n=v.getUint16(e+10,true), m={}; let p=v.getUint32(e+16,true), total=0;
   for(let i=0;i<n;i++){
     const me=v.getUint16(p+10,true), cs=v.getUint32(p+20,true), us=v.getUint32(p+24,true), nl=v.getUint16(p+28,true), xl=v.getUint16(p+30,true), kl=v.getUint16(p+32,true), lo=v.getUint32(p+42,true);
     const name=td.decode(u.subarray(p+46,p+46+nl)); p+=46+nl+xl+kl;
-    if(!/\.(xml|rels)$/.test(name)) continue;
+    if(!want.test(name)) continue;
     total+=us; if(total>60e6) throw Error('الملف أكبر من الحد المسموح');
     const st=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true), raw=u.subarray(st,st+cs);
     m[name]= me===0 ? td.decode(raw) : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();

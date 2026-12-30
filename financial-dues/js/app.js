@@ -1,5 +1,6 @@
 'use strict';
 /* ===== التشغيل ===== */
+const SAVEDPAGE=!!document.querySelector('#main').children.length, LOST=!SHEL&&document.documentElement.hasAttribute('data-copyid'); /* صفحة محفوظة من المتصفح، أو نسخة مشاركة أُزيلت بياناتها */
 const SHELL=takeShell(); /* هنا تكون كل ملفات النظام محمّلة ولم يُرسم شيء بعد */
 const NAV=[['التحليل',[['dash','لوحة المعلومات التنفيذية','<rect x="4" y="4" width="7" height="9"/><rect x="13" y="4" width="7" height="5"/><rect x="13" y="11" width="7" height="9"/><rect x="4" y="15" width="7" height="5"/>'],['sum','الملخص الموحد','<path d="M4 6h16M4 12h16M4 18h10"/>'],['all','تفاصيل المستحقات الموحدة','<rect x="4" y="4" width="16" height="16"/><path d="M4 10h16M10 10v10"/>'],['fa','أوامر صرف بلا سيولة','<path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6"/>'],['fb','مستحقات بدون أوامر صرف','<path d="M6 3h9l3 3v15H6zM9 13l6 0"/>'],['ctr','تحليل المقاولين','<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'],['con','تحليل العقود','<path d="M7 3h10v18H7zM10 8h4M10 12h4M10 16h2"/>'],['itm','تحليل البنود المالية','<path d="M4 7h16M4 12h16M4 17h16M8 4v16"/>'],['pri','ترتيب أولوية الصرف','<path d="M6 20V10M12 20V4M18 20v-7"/>']]],
  ['البيانات',[['upd','تحديث البيانات','<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'],['ra','البيانات الأصلية للملف الأول','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'],['rb','البيانات الأصلية للملف الثاني','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>']]],
@@ -110,7 +111,8 @@ addEventListener('pointerdown',()=>{ptr=true;},true); for(const ev of ['pointeru
 const onInput=e=>{ const t=e.target; if(t.dataset?.why!==undefined&&t.tagName==='INPUT'){ setPri(t.dataset.why,{w:t.value},1); dirty=true; return; }
   if(t.id==='q'){ if(e.isComposing) return; V.f.q=t.value; const c=t.selectionStart; render(); const n=$('#q'); n.focus(); n.setSelectionRange(c,c); } };
 document.addEventListener('input',onInput); document.addEventListener('compositionend',onInput); /* لوحات مفاتيح الجوال تكتب بالتركيب */
-document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset?.why!==undefined){ render(); toast('حُفظ سبب الأولوية'); } });
+/* Ctrl+S يحفظ الواجهة دون البيانات، فيُوجَّه إلى نسخة المشاركة */
+document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.code==='KeyS'){ e.preventDefault(); if(!isEmpty()&&!$('#dlg').open) askShare('full'); return; } if(e.key==='Enter'&&e.target.dataset?.why!==undefined){ render(); toast('حُفظ سبب الأولوية'); } });
 document.addEventListener('change',async e=>{ const t=e.target, d=t.dataset;
   if(d.pri!==undefined){ setPri(d.pri,{p:t.value}); render(); toast(`حُفظت الأولوية: ${t.value}`); }
   else if(d.f!==undefined){ V.f[d.f]=t.value; V.more={}; render(); }
@@ -133,4 +135,5 @@ function loadShare(){ D=norm(SHARE.data); D.rev=+SHARE.rev||D.rev; recompute(); 
 (()=>{ let o=null, bad=!!SHEL&&!SHARE; try{ o=JSON.parse(localStorage.getItem(KEY)); }catch{}
   if(SHARE&&(!okD(SHARE.data)||crcOf(SHARE)!==SHARE.crc)) bad=true;
   try{ if(okD(o)){ D=norm(o); if(SHARE) D.origin={name:SHARE.name}; recompute(); } else if(SHARE&&!bad) loadShare(); else { D=fresh(); recompute(); } render(); }catch{ base0=null; D=fresh(); recompute(); render(); }
-  if(bad) ask('النسخة تالفة','<p class="flag">بيانات المشاركة داخل هذا الملف ناقصة أو تالفة. اطلبوا تصدير نسخة جديدة.</p>',''); else flush(); remember('replaceState'); })();
+  if(bad) ask('النسخة تالفة','<p class="flag">بيانات المشاركة داخل هذا الملف ناقصة أو تالفة. استوردوا ملف ZIP الأصلي، أو اطلبوا تصدير نسخة جديدة.</p>',impBtn('استيراد نسخة مشاركة','')); else flush();
+  if(LOST) warnLost('lost'); else if(SAVEDPAGE&&isEmpty()) warnLost('saved'); else if(SHARE&&!bad) toast(`فُتحت نسخة مشاركة رقم ${fmtN(+SHARE.rev||1)}، الإصدار ${SHARE.ver}: ${plural(M.recs.length,QL)}. آخر تحديث ${fmtDT(D.updated)}`); remember('replaceState'); })();

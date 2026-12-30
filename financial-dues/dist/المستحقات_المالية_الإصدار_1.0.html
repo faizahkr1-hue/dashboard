@@ -142,7 +142,7 @@ const TPL={A:['#','رقم المشروع/البرنامج/البند','اسم ا
 <script data-app>'use strict';
 /* ===== قراءة وكتابة إكسل داخل المتصفح دون مكتبات ===== */
 const CRC=(()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0;}return b=>{let c=~0;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return ~c>>>0;};})();
-function zip(files){
+function zip(files,mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'){
   const te=new TextEncoder(), out=[], cd=[]; let off=0;
   for(const [name,txt] of files){
     const n=te.encode(name), d=te.encode(txt), crc=CRC(d), h=new DataView(new ArrayBuffer(30));
@@ -153,17 +153,17 @@ function zip(files){
   }
   const cl=cd.reduce((s,x)=>s+x.length,0), e=new DataView(new ArrayBuffer(22));
   e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cl,true);e.setUint32(16,off,true);
-  return new Blob([...out,...cd,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  return new Blob([...out,...cd,new Uint8Array(e.buffer)],{type:mime});
 }
-async function unzip(buf){
+async function unzip(buf,want=/\.(xml|rels)$/){
   const v=new DataView(buf), u=new Uint8Array(buf), td=new TextDecoder(); let e=buf.byteLength-22;
   while(e>=0 && v.getUint32(e,true)!==0x06054b50) e--;
-  if(e<0) throw Error('الملف ليس ملف إكسل صالحًا (xlsx)');
+  if(e<0) throw Error('الملف ليس ملفًا صالحًا أو أنه ناقص');
   const n=v.getUint16(e+10,true), m={}; let p=v.getUint32(e+16,true), total=0;
   for(let i=0;i<n;i++){
     const me=v.getUint16(p+10,true), cs=v.getUint32(p+20,true), us=v.getUint32(p+24,true), nl=v.getUint16(p+28,true), xl=v.getUint16(p+30,true), kl=v.getUint16(p+32,true), lo=v.getUint32(p+42,true);
     const name=td.decode(u.subarray(p+46,p+46+nl)); p+=46+nl+xl+kl;
-    if(!/\.(xml|rels)$/.test(name)) continue;
+    if(!want.test(name)) continue;
     total+=us; if(total>60e6) throw Error('الملف أكبر من الحد المسموح');
     const st=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true), raw=u.subarray(st,st+cs);
     m[name]= me===0 ? td.decode(raw) : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
@@ -457,7 +457,7 @@ upd(){ const card=src=>{ const R=D.raw[src], rs=M.recs.filter(r=>r.src===src);
     return `<div class="pvw"><h3>${SRCN[s]}: <bdi>${esc(R.file)}</bdi></h3><p>${plural(R.rows.length,CR)}، ${plural(R.head.length,CO)}، بإجمالي ${fmtS(sumOf(P.news))} ر.س</p>${pairT}${notes.length?`<ul class="plain">${notes.map(x=>`<li>${x}</li>`).join('')}</ul>`:''}<div class="tw"><table><thead><tr>${R.head.map((h,i)=>`<th scope="col">${esc(h||`عمود ${i+1}`)}</th>`).join('')}</tr></thead><tbody>${R.rows.slice(0,8).map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${R.rows.length>8?none(`أول 8 صفوف من ${fmtN(R.rows.length)}.`):''}</div>`; }).join('');
   return {eye:FULL.upd,h1:isEmpty()?'لم تُرفع بيانات بعد: ارفعوا الملفين لعرض بياناتكم':`آخر تحديث للبيانات: ${fmtDT(D.updated)}`,sub:'تُحفظ البيانات على هذا الجهاز فقط، وليست محفوظة داخل الذكاء الاصطناعي.',
    body:(ps.length?panel('معاينة قبل الاعتماد',pv+`<div class="tools"><button class="btn" data-act="approve" ${ps.some(s=>miss(s).length)?'disabled':''}>اعتماد وتحديث التحليل</button><button class="btn ghost" data-act="cancelPend">إلغاء</button></div>`,'لم تتغير البيانات الحالية بعد.'):'')+
-   `<div class="g g11">${card('A')}${card('B')}</div>`+panel('خطوات التحديث',`<ol class="steps2"><li>صدّروا الملفين من النظام بصيغة xlsx، بنفس الأعمدة المعتادة. لا يهم وجود صف عنوان فوق العناوين.</li><li>اضغطوا «رفع ملف إكسل» في خانة كل ملف، ثم راجعوا المعاينة.</li><li>إذا تغير اسم عمود إلزامي، اختاروا العمود المقابل من المعاينة.</li><li>اضغطوا «اعتماد وتحديث التحليل»، فتتحدث المؤشرات والرسوم والجداول.</li><li>لنقل البيانات إلى جهاز آخر، صدّروا نسخة مشاركة وافتحوها هناك.</li></ol>`)+
+   `<div class="g g11">${card('A')}${card('B')}</div>`+panel('خطوات التحديث',`<ol class="steps2"><li>صدّروا الملفين من النظام بصيغة xlsx، بنفس الأعمدة المعتادة. لا يهم وجود صف عنوان فوق العناوين.</li><li>اضغطوا «رفع ملف إكسل» في خانة كل ملف، ثم راجعوا المعاينة.</li><li>إذا تغير اسم عمود إلزامي، اختاروا العمود المقابل من المعاينة.</li><li>اضغطوا «اعتماد وتحديث التحليل»، فتتحدث المؤشرات والرسوم والجداول.</li><li>لنقل البيانات إلى جهاز آخر، صدّروا نسخة مشاركة، ثم فكوا ضغطها وافتحوا ملف HTML هناك.</li></ol>`)+
    editsPanel()+`<div class="g g11">${panel('التصدير والطباعة',`<div class="tools"><button class="btn" data-act="expAll">تصدير المصنف الكامل إلى إكسل</button><button class="btn ghost" data-act="csvAll">تصدير الكشف الموحد CSV</button><button class="btn ghost" data-act="printDash">طباعة لوحة المعلومات أو حفظها PDF</button></div><p class="muted">يضم المصنف الكشف الموحد والتحليلات وأولوية الصرف اليدوية وسببها، والبيانات الأصلية كما هي في ورقتين مستقلتين.</p>`)}${panel('الحفظ والمشاركة',saveBox())}</div>`}; },
 raw(src){ const R=D.raw[src]; if(!R) return {eye:`البيانات الأصلية ل${SRCN[src]}`,h1:'لم يُرفع الملف بعد',body:panel('لا بيانات','<button class="btn" data-tab="upd">تحديث البيانات</button>')};
   const rows=R.rows.map((r,j)=>({n:R.rn[j],r,m:M.byKey.get(src+':'+R.rn[j])}));
@@ -471,7 +471,7 @@ set(){ const mapT=src=>{ const R=D.raw[src]; if(!R) return none('ارفعوا ا
    panel('قاموس البنود المالية',`<p class="muted">يُبنى تلقائيًا من رقم البند واسمه في الملف الأول. أضيفوا هنا ما لا يظهر فيه، بصيغة: الرقم | الاسم، سطرًا لكل بند.</p><textarea id="dict" rows="5" placeholder="رقم البند | اسم البند">${esc((D.set.items||[]).map(p=>`${p.no} | ${p.name}`).join('\n'))}</textarea><div class="tools"><button class="btn" data-act="dict">حفظ القاموس</button></div>`)}; },
 ver(){ return {eye:TITLE.ver,h1:`الإصدار ${VER}، بتاريخ ${fmtD(VDATE)}`,body:panel('الإصدارات',tbl('ver','الإصدارات',[{k:'v',l:'الإصدار',t:'txt',get:x=>x[0]},{k:'d',l:'التاريخ',t:'txt',get:x=>x[1],html:x=>fmtD(x[1]),c:'nw'},{k:'t',l:'المحتوى',t:'txt',get:x=>x[2]}],VERSIONS))+panel('سجل تحديث البيانات',D.log.length?tbl('log','سجل التحديث',[{k:'t',l:'الوقت',t:'txt',html:x=>fmtDT(x.t),c:'nw'},{k:'src',l:'الملف',t:'txt',get:x=>SRCN[x.src]||'—'},{k:'a',l:'العملية',t:'txt'},{k:'f',l:'التفاصيل',t:'txt'},{k:'n',l:'الصفوف',t:'num'},{k:'v',l:'الإجمالي (ر.س)',t:'money',get:x=>x.v===''?null:x.v}],D.log,{sort:{k:'t',d:-1}}):none('لا عمليات بعد.'))}; },
 guide(){ const ol=a=>`<ol class="steps2">${a.map(x=>`<li>${x}</li>`).join('')}</ol>`; return {eye:TITLE.guide,h1:'كيف تستخدمون النظام وتحدّثونه',body:`<div class="g g11">${panel('رفع الملفين وتحديث البيانات',ol(['افتحوا <b>تحديث البيانات</b>.','ارفعوا كل ملف في خانته بصيغة <b>xlsx</b>.','راجعوا المعاينة. إن لم يُتعرف على عمود إلزامي، اختاروه من القائمة.','اضغطوا <b>اعتماد وتحديث التحليل</b>.','للرجوع عن ملف: <b>إلغاء آخر تحديث</b>.']))}${panel('تحديد أولوية الصرف يدويًا',ol(['افتحوا <b>تفاصيل المستحقات</b> أو صفحة أي من الملفين أو صفحة ترتيب الأولوية.','اختاروا الأولوية من القائمة في صف المستحق.','اكتبوا السبب في الحقل المجاور ثم اضغطوا Enter.','تُحفظ القيمة فورًا وتظهر في كل الصفحات والتصدير.','للمسح: اختاروا «غير محددة» وامسحوا السبب، أو استخدموا «تراجع» من صفحة التحديث.']))}
-   ${panel('نقل النظام والبيانات إلى جهاز آخر',ol(['من <b>تحديث البيانات</b> اضغطوا <b>تصدير نسخة مشاركة كاملة</b>.','انقلوا الملف إلى الجهاز الآخر وافتحوه بنقرة مزدوجة. تظهر البيانات والأولويات فورًا.','واصلوا التعديل هناك، ثم اضغطوا <b>تصدير نسخة محدثة</b> وأرسلوا الملف الجديد.','لمن يعمل على نسخته الحالية: <b>استيراد نسخة مشاركة</b>. الاستيراد يستبدل البيانات ولا يدمجها.']))}${panel('الإضافة والتعديل والحذف',ol(['من <b>تفاصيل المستحقات</b> استخدموا «إضافة مستحق» أو «تعديل» أو «حذف».','«حفظ» يعتمد التعديل، و«إلغاء» يتركه.','الملف الأصلي لا يتغير، ويمكن التراجع من صفحة التحديث.']))}${panel('التصدير والطباعة',ol(['من <b>تحديث البيانات</b> صدّروا المصنف الكامل أو ملف CSV.','من <b>تفاصيل المستحقات</b> صدّروا الكشف المعروض حسب التصفية الحالية.','لملف PDF: اضغطوا «طباعة لوحة المعلومات» ثم اختاروا «حفظ كـ PDF».']))}</div>`+
+   ${panel('نقل النظام والبيانات إلى جهاز آخر',ol(['من <b>تحديث البيانات</b> اضغطوا <b>تصدير نسخة مشاركة كاملة</b>.','انقلوا ملف ZIP إلى الجهاز الآخر، وفكوا ضغطه، وافتحوا ملف HTML الذي بداخله. تظهر البيانات والأولويات فورًا.','واصلوا التعديل هناك، ثم اضغطوا <b>تصدير نسخة محدثة</b> وأرسلوا الملف الجديد.','لمن يعمل على نسخته الحالية: <b>استيراد نسخة مشاركة</b>. الاستيراد يستبدل البيانات ولا يدمجها.']))}${panel('الإضافة والتعديل والحذف',ol(['من <b>تفاصيل المستحقات</b> استخدموا «إضافة مستحق» أو «تعديل» أو «حذف».','«حفظ» يعتمد التعديل، و«إلغاء» يتركه.','الملف الأصلي لا يتغير، ويمكن التراجع من صفحة التحديث.']))}${panel('التصدير والطباعة',ol(['من <b>تحديث البيانات</b> صدّروا المصنف الكامل أو ملف CSV.','من <b>تفاصيل المستحقات</b> صدّروا الكشف المعروض حسب التصفية الحالية.','لملف PDF: اضغطوا «طباعة لوحة المعلومات» ثم اختاروا «حفظ كـ PDF».']))}</div>`+
    panel('عند رفع نسخة أحدث من الملف',`<ul class="plain"><li>تنتقل الأولوية وسببها إلى المستحق نفسه بمطابقة رقمه، وإن لم يوجد رقم فبالعقد والمقاول والقيمة معًا.</li><li>ما تعذرت مطابقته تظهر أرقامه في المعاينة قبل الاعتماد.</li><li>إن كانت الأولوية مكتوبة في الملف ومحددة هنا أيضًا، يُعتمد ما حُدد هنا.</li></ul>`)+
    panel('الخصوصية والحفظ',`<ul class="plain"><li>${PRIV[0]}</li><li>${PRIV[1]}</li><li>نسخة المشاركة تحمل البيانات داخل الملف، ومن يحصل عليه يستطيع قراءتها.</li></ul>`)}; }
 };
@@ -510,17 +510,17 @@ function delRec(key){ const r=M.byKey.get(key); if(!r||!confirm(`حذف المس
   const E=D.edits, t=new Date().toISOString(); if(r.added){ E.add=E.add.filter(a=>a.key!==key); delete D.pri[key]; } else E.del[key]=t; D.log.unshift({t,src:r.src,a:'حذف مستحق يدويًا',f:r.uid,n:1,v:r.value}); recompute(); render(); toast('حُذف المستحق من التحليل'); }
 </script>
 <script data-app>'use strict';
-/* ===== نسخة المشاركة: ملف HTML واحد يحمل النظام والبيانات معًا =====
-   لا خادم ولا رابط: تُكتب البيانات داخل الملف نفسه في عنصر <script type="application/json" id="share"> */
+/* ===== نسخة المشاركة: ملف ZIP واحد =====
+   فيه ملف HTML يحمل النظام والبيانات معًا في عنصر JSON معرفه share، وملف JSON بالبيانات نفسها، وتعليمات. لا خادم ولا رابط */
 /* هيكل الصفحة كما فُتح وقبل أي رسم. تُستبعد أي عناصر أضافتها إضافات المتصفح */
-function takeShell(){ if(document.querySelector('script[src]')) return null; const h=document.documentElement.cloneNode(true); [...h.attributes].forEach(a=>['lang','dir','translate','spellcheck','writingsuggestions'].includes(a.name)||h.removeAttribute(a.name));
-  h.querySelectorAll('script:not([data-app]),style:not([data-app]),link:not([rel=icon])').forEach(e=>e.remove()); const b=h.querySelector('body'); [...b.attributes].forEach(a=>b.removeAttribute(a.name)); [...b.children].forEach(e=>{ if(!e.matches('#demo,.app,#dlg,#tip,#toast,noscript,script[data-app]')) e.remove(); }); return h; }
+function takeShell(){ if(document.querySelector('script[src^="js/"]')) return null; const h=document.documentElement.cloneNode(true); [...h.attributes].forEach(a=>['lang','dir','translate','spellcheck','writingsuggestions'].includes(a.name)||h.removeAttribute(a.name));
+  h.querySelectorAll('script:not([data-app]),style:not([data-app]),link:not([rel=icon])').forEach(e=>e.remove()); const b=h.querySelector('body'); [...b.attributes].forEach(a=>b.removeAttribute(a.name)); [...b.children].forEach(e=>{ if(!e.matches('#demo,.app,#dlg,#tip,#toast,noscript,script[data-app]')) e.remove(); }); h.querySelectorAll('#nav,#band,#main,#dlg,#tip,#toast').forEach(e=>e.replaceChildren()); h.querySelector('#dlg').removeAttribute('open'); return h; }
 const crcOf=o=>CRC(new TextEncoder().encode(JSON.stringify([o.data,o.unified])));
 const unified=()=>{ const s=sheet('',detailCols(1).filter(c=>c&&c!==C.date),M.recs); return {head:s.head,rows:s.rows}; };
 /* محتوى النسخة. لا يدخل فيه ملف ما قبل آخر تحديث، حتى لا تنتقل بيانات استُبدلت */
 function payload(name,rev){ const k=counts(M.recs), data=JSON.parse(JSON.stringify({...D,prev:{},rev,origin:undefined})), uni=unified();
   return {app:APP,kind:'share',id:[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join(''),name,created:new Date().toISOString(),ver:VER,rev,sum:{n:k.n,con:k.con,ctr:k.ctr,v:r2(k.v),pri:M.recs.filter(r=>r.pri!==NOPRI||r.why).length,updated:D.updated},unified:uni,crc:crcOf({data,unified:uni}),data}; }
-function shareHtml(p){ const h=SHELL.cloneNode(true), s=document.createElement('script'); s.type='application/json'; s.id='share'; s.textContent=JSON.stringify(p).replace(/</g,'\\u003c'); h.querySelector('body').insertBefore(s,h.querySelector('body script')); return '<!DOCTYPE html>\n'+h.outerHTML; }
+function shareHtml(p){ const h=SHELL.cloneNode(true), s=document.createElement('script'); s.type='application/json'; s.id='share'; s.textContent=JSON.stringify(p).replace(/</g,'\\u003c'); h.setAttribute('data-copyid',p.id); h.querySelector('body').insertBefore(s,h.querySelector('body script')); return '<!DOCTYPE html>\n'+h.outerHTML; }
 /* قراءة نسخة مشاركة HTML أو نسخة احتياطية JSON، والتحقق من سلامتها. لا يُنفَّذ أي كود من الملف */
 function readShare(text,fileName){ let o; const t=text.replace(/^\ufeff/,'').trimStart();
   if(t[0]==='{') o=JSON.parse(t); else { const e=new DOMParser().parseFromString(text,'text/html').getElementById('share'); if(!e) throw Error('هذا الملف لا يحتوي على بيانات مشاركة. قد يكون نسخة النظام الفارغة'); o=JSON.parse(e.textContent); }
@@ -530,35 +530,47 @@ function readShare(text,fileName){ let o; const t=text.replace(/^\ufeff/,'').tri
 /* الأرقام المعروضة تُحسب من البيانات نفسها، لا من ملخص مكتوب */
 function inspect(o){ const d=norm(o.data), m=compute(d), k=counts(m.recs); return {...o,d,k:{...k,v:r2(k.v)},np:m.recs.filter(r=>r.pri!==NOPRI||r.why).length,ne:d.edits.add.length+Object.keys(d.edits.mod).length+Object.keys(d.edits.del).length}; }
 const facts=a=>`<dl class="facts">${a.map(([l,v,f])=>`<div class="${f?'full':''}"><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-const numFacts=x=>[['عدد المستحقات',fmtN(x.k.n)],['عدد العقود',fmtN(x.k.con)],['عدد المقاولين',fmtN(x.k.ctr)],['إجمالي قيمة المستحقات',fmtS(x.k.v)+' ر.س'],['مستحقات لها أولوية أو سبب',fmtN(x.np)],['إضافات وتعديلات وحذف',fmtN(x.ne)],['آخر تحديث للبيانات',fmtDT(x.d.updated)]];
+const numFacts=x=>[['عدد المستحقات',fmtN(x.k.n)],['عدد العقود',fmtN(x.k.con)],['عدد المقاولين',fmtN(x.k.ctr)],['إجمالي قيمة المستحقات',fmtS(x.k.v)+' ر.س'],['عدد الأولويات اليدوية',fmtN(x.np)],['إضافات وتعديلات وحذف',fmtN(x.ne)],['آخر تحديث',fmtDT(x.d.updated)]];
 function ask(title,body,btns){ $('#dlg').innerHTML=`<header class="dh"><h2>${title}</h2></header>${body}<div class="tools">${btns}<button class="btn ghost" data-act="close">إلغاء</button></div>`; if(!$('#dlg').open) $('#dlg').showModal(); }
 const WARN='<p class="flag">البيانات المالية ستكون جزءًا من الملف نفسه. من يحصل على الملف يستطيع قراءتها، فلا تنشروه في رابط عام. يُنشأ الملف محلياً على هذا الجهاز ولا يُرفع إلى أي جهة، ومسؤولية مشاركته على المستخدم.</p>';
 /* ===== التصدير ===== */
-const shareName=k=>{ const d=new Date(), t=String(d.getHours()).padStart(2,'0')+'-'+String(d.getMinutes()).padStart(2,'0'); return k==='new'?`المستحقات_المالية_نسخة_محدثة_${stamp()}_${t}`:`المستحقات_المالية_نسخة_مشاركة_${stamp()}`; };
-function askShare(k){ if(isEmpty()||!M.recs.length) return ask('لا توجد بيانات للمشاركة','<p class="flag">لم تُنشأ أي نسخة. ارفعوا ملفي المستحقات واعتمدوهما أولًا، ثم أعيدوا التصدير.</p>','<button class="btn" data-tab="upd">تحديث البيانات</button>');
+const NOSHARE='لا توجد بيانات مضمّنة للتصدير. يرجى رفع الملفات واعتماد تحديث البيانات أولاً.', SAVED='تم إنشاء نسخة مشاركة كاملة تحتوي على البيانات والتعديلات الحالية.';
+const shareName=k=>{ const d=new Date(), t=String(d.getHours()).padStart(2,'0')+'-'+String(d.getMinutes()).padStart(2,'0'); return k==='new'?`المستحقات_المالية_نسخة_محدثة_${stamp()}_${t}`:'المستحقات_المالية_نسخة_مشاركة_كاملة'; };
+function askShare(k){ if(isEmpty()||!M.recs.length) return ask('لا توجد بيانات للمشاركة',`<p class="flag">${NOSHARE}</p>`,'<button class="btn" data-tab="upd">تحديث البيانات</button>');
   if(!SHELL) return ask('التصدير غير متاح من هذا الملف','<p class="flag">افتحوا النسخة النهائية ذات الملف الواحد من مجلد dist لتصدير نسخة مشاركة.</p>','');
   const miss=['A','B'].filter(s=>!D.raw[s]).map(s=>SRCN[s]), pend=['A','B'].some(s=>V.pend[s]);
   ask(k==='new'?'تصدير نسخة محدثة':'تصدير نسخة مشاركة كاملة',facts(numFacts(inspect({data:D})))+(miss.length?`<p class="flag">${miss.join(' و')} غير مرفوع، فلن يكون في النسخة.</p>`:'')+(pend?'<p class="flag">توجد معاينة لم تُعتمد بعد، ولن تدخل في النسخة.</p>':'')+WARN,`<button class="btn" data-share="${k}">تنزيل النسخة</button>`); }
-function doShare(k){ const name=shareName(k), rev=(+D.rev||0)+1, was=D.log;
-  try{ D.log=[{t:new Date().toISOString(),src:'',a:k==='new'?'تصدير نسخة محدثة':'تصدير نسخة مشاركة',f:`${name}، نسخة رقم ${rev}`,n:M.recs.length,v:r2(sumOf(M.recs))},...D.log];
-    const p=payload(name,rev), html=shareHtml(p), back=readShare(html,name), code=d=>[...d.querySelectorAll('script[data-app],style[data-app]')].map(e=>e.textContent).join('\n');
+const helpText=p=>['المستحقات المالية: نسخة مشاركة كاملة',`رقم النسخة ${p.rev}، الإصدار ${p.ver}، أُنشئت ${fmtDT(p.created)}`,`${plural(p.sum.n,QL)} بقيمة ${fmtS(p.sum.v)} ر.س`,'','طريقة الفتح:','1. فكوا ضغط الملف في مجلد على الجهاز.',`2. افتحوا «${p.name}.html» بنقرة مزدوجة في كروم أو إيدج. تظهر البيانات فورًا دون رفع ملفات إكسل.`,'3. تُحفظ تعديلاتكم على الجهاز الجديد. لإرسالها اضغطوا «تصدير نسخة محدثة».','','إن فُتح النظام بلا بيانات: من صفحة «تحديث البيانات» اضغطوا «استيراد نسخة مشاركة» واختاروا ملف ZIP نفسه أو ملف JSON.','','الملف يحمل بيانات مالية. لا ترسلوه إلا إلى من يحق له الاطلاع.'].join('\r\n');
+/* مطابقة نسخة مقروءة مع البيانات الحالية: العدد والقيمة وكل أولوية وسببها */
+const sameAs=(b,p)=>JSON.stringify(b.data)===JSON.stringify(p.data)&&b.k.n===M.recs.length&&b.k.v===r2(sumOf(M.recs))&&compute(b.d).recs.every((r,i)=>r.pri===M.recs[i].pri&&r.why===M.recs[i].why);
+async function doShare(k){ const name=shareName(k), rev=(+D.rev||0)+1, was=D.log;
+  try{ if(isEmpty()||!M.recs.length) throw Error(NOSHARE);
+    D.log=[{t:new Date().toISOString(),src:'',a:k==='new'?'تصدير نسخة محدثة':'تصدير نسخة مشاركة',f:`${name}، نسخة رقم ${rev}`,n:M.recs.length,v:r2(sumOf(M.recs))},...D.log];
+    const p=payload(name,rev), code=d=>[...d.querySelectorAll('script[data-app],style[data-app]')].map(e=>e.textContent).join('\n');
+    const pack=zip([[name+'.html',shareHtml(p)],['بيانات_النسخة.json',JSON.stringify(p)],['تعليمات.txt','\ufeff'+helpText(p)]],'application/zip');
+    /* لا تُسلَّم الحزمة إلا بعد فتحها من جديد: النظام مكتمل، والبيانات في الملفين مطابقة للحالية */
+    const z=await unzip(await pack.arrayBuffer(),/\.(html|json)$/), html=z[name+'.html'];
     if(code(new DOMParser().parseFromString(html,'text/html'))!==code(document)) throw Error('ملف النظام غير مكتمل');
-    /* لا تُسلَّم النسخة إلا بعد قراءتها من جديد ومطابقتها للبيانات الحالية */
-    if(JSON.stringify(back.data)!==JSON.stringify(p.data)||back.k.n!==M.recs.length||back.k.v!==r2(sumOf(M.recs))||compute(back.d).recs.some((r,i)=>r.pri!==M.recs[i].pri||r.why!==M.recs[i].why)) throw Error('لم تطابق النسخة البيانات الحالية');
-    D.rev=rev; dl(new Blob([html],{type:'text/html;charset=utf-8'}),name+'.html'); $('#dlg').close(); render(); toast('تم تجهيز نسخة مشاركة تحتوي على جميع البيانات والتعديلات الحالية.');
+    if(!sameAs(readShare(html,name),p)||!sameAs(readShare(z['بيانات_النسخة.json'],name),p)) throw Error('لم تطابق النسخة البيانات الحالية');
+    D.rev=rev; dl(pack,name+'.zip'); $('#dlg').close(); render(); toast(SAVED);
   }catch(x){ D.log=was; $('#dlg').close(); toast('تعذر تجهيز النسخة، ولم يُنزَّل أي ملف: '+x.message,1); } }
-/* ===== الاستيراد ===== */
-async function importFile(f){ let x; try{ x=readShare(await f.text(),f.name); }catch(e){ return toast('تعذر الاستيراد: '+(e instanceof SyntaxError?'الملف ليس نسخة صالحة من هذا النظام':e.message),1); }
-  V.imp=x; ask('استيراد نسخة مشاركة',facts([['اسم النسخة',`<bdi>${esc(x.name||f.name)}</bdi>`,1],['تاريخ إنشائها',fmtDT(x.created)],['رقم الإصدار',esc(x.ver||'—')+(x.rev?`، نسخة رقم ${fmtN(+x.rev)}`:'')],...numFacts(x)])+(isEmpty()?'':'<p class="flag">الاستيراد يستبدل البيانات والتعديلات المعروضة الآن كلها. لا يدمج النسختين.</p>'),'<button class="btn" data-act="doImport">استيراد النسخة</button>'); }
+/* ===== الاستيراد: ZIP أو HTML أو JSON ===== */
+async function readAny(f){ const buf=await f.arrayBuffer(), u=new Uint8Array(buf); if(!(u[0]===0x50&&u[1]===0x4b)) return readShare(new TextDecoder().decode(buf),f.name);
+  const z=await unzip(buf,/^(?!.*(^|\/)(__MACOSX\/|\._)).*\.(html?|json)$/i), names=Object.keys(z); if(!names.length) throw Error('ملف ZIP لا يحتوي على نسخة مشاركة');
+  let err; for(const n of names){ try{ return readShare(z[n],n); }catch(e){ err=err||e; } } throw err; }
+async function importFile(f){ let x; try{ x=await readAny(f); }catch(e){ return toast('تعذر الاستيراد: '+(e instanceof SyntaxError?'الملف ليس نسخة صالحة من هذا النظام':e.message),1); }
+  V.imp=x; ask('استيراد نسخة مشاركة',facts([['اسم النسخة',`<bdi>${esc(x.name||f.name)}</bdi>`,1],['تاريخ إنشائها',fmtDT(x.created)],['رقم الإصدار',esc(x.ver||'—')+(x.rev?`، نسخة رقم ${fmtN(+x.rev)}`:'')],...numFacts(x)])+(isEmpty()?'':'<p class="flag">الاستيراد يستبدل البيانات والتعديلات المعروضة الآن كلها. لا يدمج النسختين.</p>'),'<button class="btn" data-act="doImport">اعتماد واستيراد البيانات</button>'); }
+/* ملف فُتح بلا بيانات وهو ليس ملف النظام الأصلي: يُقال ذلك صراحة ولا تظهر واجهة فارغة بصمت */
+function warnLost(kind){ ask('هذا الملف لا يحمل البيانات',`<p class="flag">${kind==='lost'?'هذه نسخة مشاركة، لكن بياناتها أُزيلت من الملف أثناء النقل، وغالبًا أزالها برنامج البريد أو الحماية.':'حُفظت هذه الصفحة من المتصفح، فانتقلت الواجهة دون البيانات.'}</p><p>${kind==='lost'?'استوردوا ملف ZIP الأصلي أو ملف «بيانات_النسخة.json» الذي بداخله.':'على الجهاز الأول استخدموا «تصدير نسخة مشاركة كاملة»، ثم انقلوا ملف ZIP الناتج واستوردوه هنا.'}</p>`,impBtn('استيراد نسخة مشاركة','')); }
 function doImport(){ const x=V.imp; if(!x) return; const before=isEmpty()?null:D; D=x.d; D.rev=+x.rev||D.rev||0; V.imp=null; V.pend={}; V.f=F0(); V.before=before; D.log.unshift({t:new Date().toISOString(),src:'',a:'استيراد نسخة',f:x.name||'',n:x.k.n,v:x.k.v}); $('#dlg').close(); recompute(); go('dash'); toast(`استُوردت النسخة: ${plural(x.k.n,CL)} بقيمة ${fmtM(x.k.v)} ريال`); }
 function undoImport(){ if(!V.before) return; D=V.before; V.before=null; V.f=F0(); recompute(); go('upd'); toast('أُعيدت البيانات التي كانت قبل الاستيراد'); }
 /* ===== النسخ المحفوظة على هذا الجهاز ===== */
 function otherCopies(){ const a=[]; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith(KEY0+':')&&k!==KEY){ let o=null; try{ o=JSON.parse(localStorage.getItem(k)); }catch{} a.push({k,name:o?.origin?.name||'نسخة مشاركة',at:o?.updated}); } } }catch{} return a; }
-const impBtn=(l,c='ghost')=>`<label class="btn ${c}">${l}<input type="file" accept=".html,.htm,.json" data-imp></label>`;
+const impBtn=(l,c='ghost')=>`<label class="btn ${c}">${l}<input type="file" accept=".zip,.html,.htm,.json" data-imp></label>`;
 /* أزرار الحفظ والمشاركة داخل صفحة تحديث البيانات فقط */
 const PRIV=['تتم معالجة البيانات وحفظها محلياً داخل هذا الجهاز والمتصفح فقط، ولا يتم إرسالها إلى الذكاء الاصطناعي أو أي خادم خارجي.','عند نقل البيانات إلى جهاز آخر، يجب استخدام نسخة مشاركة أو نسخة احتياطية؛ لأن التخزين المحلي مرتبط بالجهاز والمتصفح الحالي.'];
 function saveBox(){ const o=otherCopies();
-  return `<p>${!V.auto?'<b class="bad">تعذر الحفظ التلقائي في هذا المتصفح.</b> صدّروا نسخة مشاركة قبل الإغلاق.':SHARE?`هذه نسخة مشاركة رقم ${fmtN(+SHARE.rev||1)}، أُنشئت ${fmtDT(SHARE.created)}. `:''}${PRIV[0]}</p>
+  return `<p>${!V.auto?'<b class="bad">تعذر الحفظ التلقائي في هذا المتصفح.</b> صدّروا نسخة مشاركة قبل الإغلاق.':SHARE?`النسخة المفتوحة: <bdi>${esc(SHARE.name)}</bdi>، رقم ${fmtN(+SHARE.rev||1)}، الإصدار ${esc(SHARE.ver)}، أُنشئت ${fmtDT(SHARE.created)}. `:''}${PRIV[0]}</p>
    <div class="tools"><button class="btn" data-act="saveNow">حفظ البيانات</button><button class="btn" data-ask="full">تصدير نسخة مشاركة كاملة</button>${impBtn('استيراد نسخة مشاركة')}<button class="btn ghost" data-ask="new">تصدير نسخة محدثة</button><button class="btn ghost" data-act="bak">تنزيل نسخة احتياطية</button>${V.before?'<button class="btn ghost" data-act="undoImport">التراجع عن الاستيراد</button>':''}<button class="btn ghost danger" data-act="wipe">حذف البيانات المحلية</button></div>
    <p class="muted">${PRIV[1]}</p>
    ${o.length?`<details class="copies"><summary>نسخ مشاركة عُدّلت على هذا الجهاز: ${o.length}</summary><ul class="plain">${o.map(x=>`<li><bdi>${esc(x.name)}</bdi> <button class="btn sm ghost danger" data-rmcopy="${esc(x.k)}">حذف تعديلاتها</button></li>`).join('')}</ul></details>`:''}`; }
@@ -567,6 +579,7 @@ function saveNow(){ if(noData()) return; base0=null; last=null; if(SHARE) D.orig
 </script>
 <script data-app>'use strict';
 /* ===== التشغيل ===== */
+const SAVEDPAGE=!!document.querySelector('#main').children.length, LOST=!SHEL&&document.documentElement.hasAttribute('data-copyid'); /* صفحة محفوظة من المتصفح، أو نسخة مشاركة أُزيلت بياناتها */
 const SHELL=takeShell(); /* هنا تكون كل ملفات النظام محمّلة ولم يُرسم شيء بعد */
 const NAV=[['التحليل',[['dash','لوحة المعلومات التنفيذية','<rect x="4" y="4" width="7" height="9"/><rect x="13" y="4" width="7" height="5"/><rect x="13" y="11" width="7" height="9"/><rect x="4" y="15" width="7" height="5"/>'],['sum','الملخص الموحد','<path d="M4 6h16M4 12h16M4 18h10"/>'],['all','تفاصيل المستحقات الموحدة','<rect x="4" y="4" width="16" height="16"/><path d="M4 10h16M10 10v10"/>'],['fa','أوامر صرف بلا سيولة','<path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6"/>'],['fb','مستحقات بدون أوامر صرف','<path d="M6 3h9l3 3v15H6zM9 13l6 0"/>'],['ctr','تحليل المقاولين','<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'],['con','تحليل العقود','<path d="M7 3h10v18H7zM10 8h4M10 12h4M10 16h2"/>'],['itm','تحليل البنود المالية','<path d="M4 7h16M4 12h16M4 17h16M8 4v16"/>'],['pri','ترتيب أولوية الصرف','<path d="M6 20V10M12 20V4M18 20v-7"/>']]],
  ['البيانات',[['upd','تحديث البيانات','<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'],['ra','البيانات الأصلية للملف الأول','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'],['rb','البيانات الأصلية للملف الثاني','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>']]],
@@ -677,7 +690,8 @@ addEventListener('pointerdown',()=>{ptr=true;},true); for(const ev of ['pointeru
 const onInput=e=>{ const t=e.target; if(t.dataset?.why!==undefined&&t.tagName==='INPUT'){ setPri(t.dataset.why,{w:t.value},1); dirty=true; return; }
   if(t.id==='q'){ if(e.isComposing) return; V.f.q=t.value; const c=t.selectionStart; render(); const n=$('#q'); n.focus(); n.setSelectionRange(c,c); } };
 document.addEventListener('input',onInput); document.addEventListener('compositionend',onInput); /* لوحات مفاتيح الجوال تكتب بالتركيب */
-document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset?.why!==undefined){ render(); toast('حُفظ سبب الأولوية'); } });
+/* Ctrl+S يحفظ الواجهة دون البيانات، فيُوجَّه إلى نسخة المشاركة */
+document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.code==='KeyS'){ e.preventDefault(); if(!isEmpty()&&!$('#dlg').open) askShare('full'); return; } if(e.key==='Enter'&&e.target.dataset?.why!==undefined){ render(); toast('حُفظ سبب الأولوية'); } });
 document.addEventListener('change',async e=>{ const t=e.target, d=t.dataset;
   if(d.pri!==undefined){ setPri(d.pri,{p:t.value}); render(); toast(`حُفظت الأولوية: ${t.value}`); }
   else if(d.f!==undefined){ V.f[d.f]=t.value; V.more={}; render(); }
@@ -700,6 +714,7 @@ function loadShare(){ D=norm(SHARE.data); D.rev=+SHARE.rev||D.rev; recompute(); 
 (()=>{ let o=null, bad=!!SHEL&&!SHARE; try{ o=JSON.parse(localStorage.getItem(KEY)); }catch{}
   if(SHARE&&(!okD(SHARE.data)||crcOf(SHARE)!==SHARE.crc)) bad=true;
   try{ if(okD(o)){ D=norm(o); if(SHARE) D.origin={name:SHARE.name}; recompute(); } else if(SHARE&&!bad) loadShare(); else { D=fresh(); recompute(); } render(); }catch{ base0=null; D=fresh(); recompute(); render(); }
-  if(bad) ask('النسخة تالفة','<p class="flag">بيانات المشاركة داخل هذا الملف ناقصة أو تالفة. اطلبوا تصدير نسخة جديدة.</p>',''); else flush(); remember('replaceState'); })();
+  if(bad) ask('النسخة تالفة','<p class="flag">بيانات المشاركة داخل هذا الملف ناقصة أو تالفة. استوردوا ملف ZIP الأصلي، أو اطلبوا تصدير نسخة جديدة.</p>',impBtn('استيراد نسخة مشاركة','')); else flush();
+  if(LOST) warnLost('lost'); else if(SAVEDPAGE&&isEmpty()) warnLost('saved'); else if(SHARE&&!bad) toast(`فُتحت نسخة مشاركة رقم ${fmtN(+SHARE.rev||1)}، الإصدار ${SHARE.ver}: ${plural(M.recs.length,QL)}. آخر تحديث ${fmtDT(D.updated)}`); remember('replaceState'); })();
 </script>
 </body></html>
