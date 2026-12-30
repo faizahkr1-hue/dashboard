@@ -2,7 +2,7 @@
 /* ===== نسخة المشاركة: ملف HTML واحد يحمل النظام والبيانات معًا =====
    لا خادم ولا رابط: تُكتب البيانات داخل الملف نفسه في عنصر <script type="application/json" id="share"> */
 /* هيكل الصفحة كما فُتح وقبل أي رسم. تُستبعد أي عناصر أضافتها إضافات المتصفح */
-function takeShell(){ if(document.querySelector('script[src]')) return null; const h=document.documentElement.cloneNode(true); [...h.attributes].forEach(a=>['lang','dir'].includes(a.name)||h.removeAttribute(a.name));
+function takeShell(){ if(document.querySelector('script[src]')) return null; const h=document.documentElement.cloneNode(true); [...h.attributes].forEach(a=>['lang','dir','translate','spellcheck','writingsuggestions'].includes(a.name)||h.removeAttribute(a.name));
   h.querySelectorAll('script:not([data-app]),style:not([data-app]),link:not([rel=icon])').forEach(e=>e.remove()); const b=h.querySelector('body'); [...b.attributes].forEach(a=>b.removeAttribute(a.name)); [...b.children].forEach(e=>{ if(!e.matches('#demo,.app,#dlg,#tip,#toast,noscript,script[data-app]')) e.remove(); }); return h; }
 const crcOf=o=>CRC(new TextEncoder().encode(JSON.stringify([o.data,o.unified])));
 const unified=()=>{ const s=sheet('',detailCols(1).filter(c=>c&&c!==C.date),M.recs); return {head:s.head,rows:s.rows}; };
@@ -21,7 +21,7 @@ function inspect(o){ const d=norm(o.data), m=compute(d), k=counts(m.recs); retur
 const facts=a=>`<dl class="facts">${a.map(([l,v,f])=>`<div class="${f?'full':''}"><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const numFacts=x=>[['عدد المستحقات',fmtN(x.k.n)],['عدد العقود',fmtN(x.k.con)],['عدد المقاولين',fmtN(x.k.ctr)],['إجمالي قيمة المستحقات',fmtS(x.k.v)+' ر.س'],['مستحقات لها أولوية أو سبب',fmtN(x.np)],['إضافات وتعديلات وحذف',fmtN(x.ne)],['آخر تحديث للبيانات',fmtDT(x.d.updated)]];
 function ask(title,body,btns){ $('#dlg').innerHTML=`<header class="dh"><h2>${title}</h2></header>${body}<div class="tools">${btns}<button class="btn ghost" data-act="close">إلغاء</button></div>`; if(!$('#dlg').open) $('#dlg').showModal(); }
-const WARN='<p class="flag">البيانات المالية ستكون جزءًا من الملف نفسه. من يحصل على الملف يستطيع قراءتها، فلا تنشروه في رابط عام.</p>';
+const WARN='<p class="flag">البيانات المالية ستكون جزءًا من الملف نفسه. من يحصل على الملف يستطيع قراءتها، فلا تنشروه في رابط عام. يُنشأ الملف محلياً على هذا الجهاز ولا يُرفع إلى أي جهة، ومسؤولية مشاركته على المستخدم.</p>';
 /* ===== التصدير ===== */
 const shareName=k=>{ const d=new Date(), t=String(d.getHours()).padStart(2,'0')+'-'+String(d.getMinutes()).padStart(2,'0'); return k==='new'?`المستحقات_المالية_نسخة_محدثة_${stamp()}_${t}`:`المستحقات_المالية_نسخة_مشاركة_${stamp()}`; };
 function askShare(k){ if(isEmpty()||!M.recs.length) return ask('لا توجد بيانات للمشاركة','<p class="flag">لم تُنشأ أي نسخة. ارفعوا ملفي المستحقات واعتمدوهما أولًا، ثم أعيدوا التصدير.</p>','<button class="btn" data-tab="upd">تحديث البيانات</button>');
@@ -45,10 +45,11 @@ function undoImport(){ if(!V.before) return; D=V.before; V.before=null; V.f=F0()
 function otherCopies(){ const a=[]; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith(KEY0+':')&&k!==KEY){ let o=null; try{ o=JSON.parse(localStorage.getItem(k)); }catch{} a.push({k,name:o?.origin?.name||'نسخة مشاركة',at:o?.updated}); } } }catch{} return a; }
 const impBtn=(l,c='ghost')=>`<label class="btn ${c}">${l}<input type="file" accept=".html,.htm,.json" data-imp></label>`;
 /* أزرار الحفظ والمشاركة داخل صفحة تحديث البيانات فقط */
+const PRIV=['تتم معالجة البيانات وحفظها محلياً داخل هذا الجهاز والمتصفح فقط، ولا يتم إرسالها إلى الذكاء الاصطناعي أو أي خادم خارجي.','عند نقل البيانات إلى جهاز آخر، يجب استخدام نسخة مشاركة أو نسخة احتياطية؛ لأن التخزين المحلي مرتبط بالجهاز والمتصفح الحالي.'];
 function saveBox(){ const o=otherCopies();
-  return `<p>${!V.auto?'<b class="bad">تعذر الحفظ التلقائي في هذا المتصفح.</b> صدّروا نسخة مشاركة قبل الإغلاق.':SHARE?`هذه نسخة مشاركة رقم ${fmtN(+SHARE.rev||1)}، أُنشئت ${fmtDT(SHARE.created)}. تُحفظ تعديلاتكم عليها على هذا الجهاز.`:'تُحفظ البيانات والتعديلات تلقائيًا في متصفح هذا الجهاز فقط.'}</p>
-   <div class="tools"><button class="btn" data-act="saveNow">حفظ البيانات</button><button class="btn" data-ask="full">تصدير نسخة مشاركة كاملة</button>${impBtn('استيراد نسخة مشاركة')}<button class="btn ghost" data-ask="new">تصدير نسخة محدثة</button><button class="btn ghost" data-act="bak">تنزيل نسخة احتياطية</button>${V.before?'<button class="btn ghost" data-act="undoImport">التراجع عن الاستيراد</button>':''}<button class="btn ghost danger" data-act="wipe">${SHARE?'إلغاء تعديلات هذا الجهاز':'مسح البيانات المحلية'}</button></div>
-   <p class="muted">نسخة المشاركة ملف واحد يحمل النظام والبيانات. من يحصل عليه يستطيع قراءتها.</p>
+  return `<p>${!V.auto?'<b class="bad">تعذر الحفظ التلقائي في هذا المتصفح.</b> صدّروا نسخة مشاركة قبل الإغلاق.':SHARE?`هذه نسخة مشاركة رقم ${fmtN(+SHARE.rev||1)}، أُنشئت ${fmtDT(SHARE.created)}. `:''}${PRIV[0]}</p>
+   <div class="tools"><button class="btn" data-act="saveNow">حفظ البيانات</button><button class="btn" data-ask="full">تصدير نسخة مشاركة كاملة</button>${impBtn('استيراد نسخة مشاركة')}<button class="btn ghost" data-ask="new">تصدير نسخة محدثة</button><button class="btn ghost" data-act="bak">تنزيل نسخة احتياطية</button>${V.before?'<button class="btn ghost" data-act="undoImport">التراجع عن الاستيراد</button>':''}<button class="btn ghost danger" data-act="wipe">حذف البيانات المحلية</button></div>
+   <p class="muted">${PRIV[1]}</p>
    ${o.length?`<details class="copies"><summary>نسخ مشاركة عُدّلت على هذا الجهاز: ${o.length}</summary><ul class="plain">${o.map(x=>`<li><bdi>${esc(x.name)}</bdi> <button class="btn sm ghost danger" data-rmcopy="${esc(x.k)}">حذف تعديلاتها</button></li>`).join('')}</ul></details>`:''}`; }
 /* حفظ صريح: يكتب ثم يقرأ المحفوظ ليتأكد منه */
 function saveNow(){ if(noData()) return; base0=null; last=null; if(SHARE) D.origin={name:SHARE.name}; flush(); let ok=false; try{ ok=localStorage.getItem(KEY)===last&&last!==null; }catch{} render(); toast(ok?`حُفظت البيانات على هذا الجهاز: ${plural(M.recs.length,CL)}`:'تعذر حفظ البيانات كاملة على هذا الجهاز. صدّروا نسخة مشاركة قبل الإغلاق.',!ok); }

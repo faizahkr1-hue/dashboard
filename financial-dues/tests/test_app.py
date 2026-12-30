@@ -2,7 +2,7 @@
 """اختبار شامل في متصفح كروم دون واجهة، على المشروع وعلى نسخة الملف الواحد.
 المتطلبات: pip install playwright openpyxl  ثم  playwright install chromium  (أو ضبط CHROME على مسار كروم المثبت)
 التشغيل: python3 tests/test_app.py"""
-import csv, hashlib, json, os, shutil, sys, tempfile, openpyxl
+import csv, hashlib, http.server, json, os, shutil, sys, tempfile, threading, urllib.request, openpyxl
 from concurrent.futures import ProcessPoolExecutor
 from playwright.sync_api import sync_playwright
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -163,7 +163,7 @@ def export(s):
     s.ok('المصنف: الأولوية وسببها',[r[h.index('سبب الأولوية')].value for r in ws.iter_rows(min_row=2) if r[h.index('أولوية الصرف')].value=='حرجة'],['سبب، "خاص"'])
     allt=' '.join(str(c.value) for w in wb for r in w.iter_rows() for c in r if c.value is not None); s.ok('المصنف بلا أوزان أو درجات أو حصة أو متوسط أو جودة',[w for w in BANNED if w in allt],[]); s.ok('المصنف يضم البيانات الأصلية',{'البيانات الأصلية 1','البيانات الأصلية 2'}<=set(wb.sheetnames))
     s.go('upd'); t=openpyxl.load_workbook(s.dl('[data-tpl=A]')).active; s.ok('القالب يضم حقلي الأولوية',[c.value for c in t[1]][-2:],['أولوية الصرف','سبب الأولوية'])
-    bk=s.dl('[data-act=bak]'); p.click('[data-act=wipe]'); p.wait_for_timeout(300); s.ok('مسح البيانات المحلية',s.ev('[M.recs.length,JSON.parse(localStorage.getItem(KEY)).raw]'),[0,{'A':None,'B':None}])
+    bk=s.dl('[data-act=bak]'); p.click('[data-act=wipe]'); p.wait_for_timeout(300); s.ok('حذف البيانات المحلية: لا يبقى شيء في المتصفح',s.ev('[M.recs.length,Object.keys(localStorage).length]'),[0,0]); p.reload(); s.ok('لا تعود البيانات بعد الحذف وإعادة الفتح',s.ev('[M.recs.length,Object.keys(localStorage).filter(k=>localStorage[k].includes("5500")).length]'),[0,0]); s.go('upd')
     p.locator('[data-imp]').last.set_input_files(bk); p.click('[data-act=doImport]'); s.ok('استيراد النسخة الاحتياطية بالأولوية',s.ev(f"[M.recs.length,{SUM},M.recs[0].pri]"),[X['n'],TOT,'حرجة'])
     bad=os.path.join(s.tmp,'bad.json'); open(bad,'w').write('{"raw":{"A":{"head":["x"],"rows":[[1]]}},"set":{},"log":[]}'); s.go('upd'); p.locator('[data-imp]').last.set_input_files(bad); p.wait_for_timeout(200); s.ok('نسخة تالفة لا تمس البيانات',s.ev('M.recs.length'),X['n'])
     # حفظ من النسخة السابقة ذات التقييم الآلي
@@ -186,7 +186,7 @@ class Dev:
         f=os.path.join(d.dir,x.value.suggested_filename); x.value.save_as(f); d.msg=d.p.inner_text('#toast'); return f
 def share(s):
     """النقل بين جهازين: ملفا تعريف متصفح منفصلان"""
-    if 'dist' not in s.url: s.go('upd'); s.ok('أزرار الحفظ والمشاركة الخمسة',[x for x in ['حفظ البيانات','تصدير نسخة مشاركة كاملة','استيراد نسخة مشاركة','تصدير نسخة محدثة','مسح البيانات المحلية'] if s.p.locator('.btn',has_text=x).count()!=1],[]); s.ok('أزرار المشاركة في صفحة التحديث وحدها',s.ev("P=>P.filter(t=>{go(t);return !!document.querySelector('[data-ask],[data-imp],[data-act=saveNow]')})",PAGES),['upd']); return
+    if 'dist' not in s.url: s.go('upd'); s.ok('أزرار الحفظ والمشاركة الخمسة',[x for x in ['حفظ البيانات','تصدير نسخة مشاركة كاملة','استيراد نسخة مشاركة','تصدير نسخة محدثة','حذف البيانات المحلية'] if s.p.locator('.btn',has_text=x).count()!=1],[]); s.ok('أزرار المشاركة في صفحة التحديث وحدها',s.ev("P=>P.filter(t=>{go(t);return !!document.querySelector('[data-ask],[data-imp],[data-act=saveNow]')})",PAGES),['upd']); return
     pw=s.pw; d1=Dev(pw,s,'device1'); d2=Dev(pw,s,'device2'); main=d1.take(s.url[7:]); p=d1.open(main); p.evaluate("go('upd')")
     p.click('[data-ask=full]'); s.ok('لا تُنشأ نسخة فارغة',['لم تُنشأ أي نسخة' in p.inner_text('#dlg'),p.locator('[data-share]').count()],[True,0]); p.click('#dlg [data-act=close]')
     for k,f in (('A',A),('B',B)): p.set_input_files(f'[data-up={k}]',f); p.wait_for_selector('.pvw'); p.click('[data-act=approve]')
@@ -213,10 +213,36 @@ def share(s):
     # ملفات غير صالحة
     t=open(f2,encoding='utf8').read(); bad=os.path.join(s.tmp,'bad.html'); open(bad,'w',encoding='utf8').write(t.replace('من الجهاز الثاني','محرّف',1)); p.evaluate("go('upd')")
     for n,f,w in [('نسخة محرّفة',bad,'تالف'),('ملف النظام الفارغ',s.url[7:],'لا يحتوي على بيانات')]: p.locator('[data-imp]').first.set_input_files(f); p.wait_for_timeout(300); s.ok(f'رفض {n}',[w in p.inner_text('#toast'),p.evaluate(STATE)==b],[True,True])
+    p=d2.open(g); p.evaluate("go('upd')"); p.click('[data-act=wipe]'); s.ok('حذف البيانات داخل نسخة مشاركة',p.evaluate('[Object.keys(localStorage).length,M.recs.length]'),[0,0]); s.ok('والتنبيه إلى أن الملف نفسه يحمل بياناته','احذفوا الملف نفسه' in p.inner_text('#toast'))
     p=d2.open(bad); s.ok('فتح نسخة تالفة يعرض تحذيرًا','تالفة' in p.inner_text('#dlg'))
     d1.c.close(); d2.c.close()
 
-PARTS=[pages,priority,editing,export,share]
+def privacy(s):
+    """الخصوصية: لا إرسال، ولا أثر بعد الحذف"""
+    import re
+    src={f:open(os.path.join(R,'js',f),encoding='utf8').read() for f in os.listdir(os.path.join(R,'js'))}
+    s.ok('لا أوامر اتصال شبكي في الكود',[(f,m) for f,t in src.items() for m in re.findall(r'\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTCPeer|serviceWorker|importScripts|\bimport\s*\(|new Image',t)],[])
+    s.ok('لا روابط خارجية في الكود',[(f,u) for f,t in src.items() for u in re.findall(r'https?://[^\'"`<> ]+',t) if 'schemas.openxmlformats.org' not in u],[])
+    # خادم حقيقي على الجهاز يعد ما يصله. الاتصال به من خارج الصفحة ينجح، ومن داخلها يجب ألا يصل شيء
+    p=s.p; got=[]
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(h): got.append(h.path); h.send_response(200); h.send_header('Access-Control-Allow-Origin','*'); h.end_headers()
+        do_POST=do_GET
+        def log_message(h,*a): pass
+    srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H); threading.Thread(target=srv.serve_forever,daemon=True).start(); u=f'http://127.0.0.1:{srv.server_port}'
+    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(u+'/ctl').read(); s.ok('خادم الاختبار يستقبل',got,['/ctl'])
+    s.ev("""async u=>{const w=ms=>new Promise(r=>setTimeout(r,ms));try{await fetch(u+'/fetch',{method:'POST',mode:'no-cors',body:'t'})}catch{}try{const x=new XMLHttpRequest();x.open('POST',u+'/xhr');x.send('t')}catch{}try{navigator.sendBeacon(u+'/beacon','t')}catch{}new Image().src=u+'/img?d=t';for(const [t,k] of [['script','src'],['iframe','src']]){const e=document.createElement(t);e[k]=u+'/'+t;document.body.append(e);e.remove}const f=document.createElement('form');f.action=u+'/form';f.method='post';document.body.append(f);try{f.submit()}catch{}await w(700)}""",u)
+    s.ok('سياسة الصفحة تمنع كل محاولات الإرسال: لم يصل شيء',got,['/ctl']); srv.shutdown(); p.reload(); s.er.clear(); s.req.clear()
+    s.ok('منع الترجمة والتدقيق السحابي',s.ev("['translate','spellcheck','writingsuggestions'].map(a=>document.documentElement.getAttribute(a))"),['no','false','false'])
+    s.go('upd'); x=p.inner_text('#main'); s.ok('رسالتا الخصوصية',[m in x for m in ['تتم معالجة البيانات وحفظها محلياً داخل هذا الجهاز والمتصفح فقط، ولا يتم إرسالها إلى الذكاء الاصطناعي أو أي خادم خارجي.','عند نقل البيانات إلى جهاز آخر، يجب استخدام نسخة مشاركة أو نسخة احتياطية؛ لأن التخزين المحلي مرتبط بالجهاز والمتصفح الحالي.']],[True,True])
+    s.both(); s.go('all'); s.ok('الخانات لا تُحفظ في سجل النماذج',[p.get_attribute('#q','autocomplete'),p.get_attribute('.wi','autocomplete')],['off','off'])
+    s.ev("go('all',{ctr:M.recs[0].xk})"); s.ok('سجل التنقل بلا بيانات',s.ev("Object.keys(history.state).sort()"),['i','tab']); s.go('ctr'); p.go_back(); p.wait_for_timeout(150); s.ok('الرجوع يستعيد التصفية',s.ev("[V.tab,V.f.ctr===M.recs[0].xk]"),['all',True])
+    s.ev("localStorage.setItem(KEY0+':abc','{\"x\":1}')"); q=s.c.new_page(); q.goto(s.url); s.ok('نافذة ثانية ترى البيانات',q.evaluate('M.recs.length'),X['n'])
+    msg=[]; p.once('dialog',lambda d:msg.append(d.message)); s.go('upd'); s.ev("confirm=t=>{window.CF=t;return false}"); p.click('[data-act=wipe]'); s.ok('نص التأكيد، والإلغاء لا يحذف',[s.ev('CF'),s.ev('M.recs.length')],['سيتم حذف جميع البيانات المحلية والتعديلات من هذا الجهاز. هل تريد المتابعة؟',X['n']])
+    s.ev("confirm=()=>true"); p.click('[data-act=wipe]'); p.wait_for_timeout(300); s.ok('الحذف يشمل المتصفح والذاكرة والنافذة الأخرى',[s.ev('[Object.keys(localStorage).length,JSON.stringify(D).includes("5500"),HIST.some(f=>f.ctr)]'),q.evaluate('M.recs.length')],[[0,False,False],0])
+    q.close(); p.reload(); s.ok('يبدأ فارغًا بعد الحذف',s.ev('[M.recs.length,document.querySelector("h1").innerText]'),[0,'لم تُرفع بيانات بعد'])
+
+PARTS=[pages,priority,editing,export,share,privacy]
 def job(a):
     u,i=a
     with sync_playwright() as pw:
