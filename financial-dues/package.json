@@ -1,0 +1,12 @@
+{
+  "name": "financial-dues",
+  "displayName": "المستحقات المالية",
+  "version": "1.0.0",
+  "private": true,
+  "description": "تحليل المستحقات المالية: أوامر صرف بلا سيولة، ومطالبات معتمدة بلا أوامر صرف. يعمل دون إنترنت ودون مكتبات خارجية.",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "build:single": "python3 scripts/build_single.py",
+    "test": "python3 tests/test_app.py"
+  }
+}
