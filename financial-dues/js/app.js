@@ -27,10 +27,11 @@ function recompute(){ for(const s of ['A','B']) if(D.raw[s]&&!D.map[s]) D.map[s]
 /* ما يُعاد إليه التركيز بعد إعادة الرسم */
 const focusRef=e=>!e||e===document.body?null:e.id?'#'+CSS.escape(e.id):['pri','why','f','w','map','sort'].filter(k=>e.dataset&&e.dataset[k]!==undefined).map(k=>`[data-${k}="${CSS.escape(e.dataset[k])}"]`)[0];
 let shown='';
+const bandHtml=P=>`${P.big?`<img class="pt0" src="${IMG.white}" alt="">`:''}<div class="eb"><span>${P.eye}</span><span class="meta"><i>الإصدار ${VER}</i><i>تاريخ الإصدار ${fmtD(VDATE)}</i><i>${isEmpty()?'لم تُرفع بيانات بعد':`آخر تحديث للبيانات ${fmtDT(D.updated)}`}</i></span></div><div class="ti"><div><h1 class="${P.big?'big':''}">${P.h1}</h1></div>${P.sub?`<p>${P.sub}</p>`:''}</div>${P.top||''}`;
 function render(){ pruneF(); dirty=false; const same=shown===V.tab, act=same?focusRef(document.activeElement):null, sc=same?[...document.querySelectorAll('[data-tw]')].map(e=>[e.dataset.tw,e.scrollLeft,e.scrollTop]):[], y=scrollY;
   T=[]; const P=isEmpty()&&NEEDS.includes(V.tab)?emptyPage(V.tab):PAGES[V.tab]();
   $('#nav').innerHTML=NAV.map(([g,a])=>`<p class="ng">${g}</p>`+a.map(([k,l,ic])=>`<button data-tab="${k}" ${V.tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join('')).join('');
-  $('#band').innerHTML=`${P.big?`<img class="pt0" src="${IMG.white}" alt="">`:''}<div class="eb"><span>${P.eye}</span><span class="meta"><i>الإصدار ${VER}</i><i>تاريخ الإصدار ${fmtD(VDATE)}</i><i>${isEmpty()?'لم تُرفع بيانات بعد':`آخر تحديث للبيانات ${fmtDT(D.updated)}`}</i></span></div><div class="ti"><div><h1 class="${P.big?'big':''}">${P.h1}</h1></div>${P.sub?`<p>${P.sub}</p>`:''}</div>${P.top||''}`;
+  $('#band').removeAttribute('style'); $('#band').innerHTML=bandHtml(P);
   $('#main').innerHTML=P.body; $('#demo').hidden=!isEmpty(); document.title=TITLE[V.tab]+' | '+APP; shown=V.tab;
   sc.forEach(([id,l,t])=>{ const e=document.querySelector(`[data-tw="${id}"]`); if(e){ e.scrollLeft=l; e.scrollTop=t; } });
   if(same){ scrollTo(0,y); if(act) document.querySelector(act)?.focus({preventScroll:true}); } save(); }

@@ -3,13 +3,24 @@
    فيه ملف HTML يحمل النظام والبيانات معًا في عنصر JSON معرفه share، وملف JSON بالبيانات نفسها، وتعليمات. لا خادم ولا رابط */
 /* هيكل الصفحة كما فُتح وقبل أي رسم. تُستبعد أي عناصر أضافتها إضافات المتصفح */
 function takeShell(){ if(document.querySelector('script[src^="js/"]')) return null; const h=document.documentElement.cloneNode(true); [...h.attributes].forEach(a=>['lang','dir','translate','spellcheck','writingsuggestions'].includes(a.name)||h.removeAttribute(a.name));
-  h.querySelectorAll('script:not([data-app]),style:not([data-app]),link:not([rel=icon])').forEach(e=>e.remove()); const b=h.querySelector('body'); [...b.attributes].forEach(a=>b.removeAttribute(a.name)); [...b.children].forEach(e=>{ if(!e.matches('#demo,.app,#dlg,#tip,#toast,noscript,script[data-app]')) e.remove(); }); h.querySelectorAll('#nav,#band,#main,#dlg,#tip,#toast').forEach(e=>e.replaceChildren()); h.querySelector('#dlg').removeAttribute('open'); return h; }
+  h.querySelectorAll('script:not([data-app]),style:not([data-app]),link:not([rel=icon])').forEach(e=>e.remove()); const b=h.querySelector('body'); [...b.attributes].forEach(a=>b.removeAttribute(a.name)); [...b.children].forEach(e=>{ if(!e.matches('#demo,.app,#dlg,#tip,#toast,noscript,script[data-app]')) e.remove(); }); h.querySelectorAll('#nav,#band,#main,#dlg,#tip,#toast').forEach(e=>e.replaceChildren()); h.querySelector('#dlg').removeAttribute('open'); h.querySelector('#demo').hidden=false; h.querySelector('#band').removeAttribute('style'); return h; }
 const crcOf=o=>CRC(new TextEncoder().encode(JSON.stringify([o.data,o.unified])));
 const unified=()=>{ const s=sheet('',detailCols(1).filter(c=>c&&c!==C.date),M.recs); return {head:s.head,rows:s.rows}; };
 /* محتوى النسخة. لا يدخل فيه ملف ما قبل آخر تحديث، حتى لا تنتقل بيانات استُبدلت */
 function payload(name,rev){ const k=counts(M.recs), data=JSON.parse(JSON.stringify({...D,prev:{},rev,origin:undefined})), uni=unified();
   return {app:APP,kind:'share',id:[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join(''),name,created:new Date().toISOString(),ver:VER,rev,sum:{n:k.n,con:k.con,ctr:k.ctr,v:r2(k.v),pri:M.recs.filter(r=>r.pri!==NOPRI||r.why).length,updated:D.updated},unified:uni,crc:crcOf({data,unified:uni}),data}; }
-function shareHtml(p){ const h=SHELL.cloneNode(true), s=document.createElement('script'); s.type='application/json'; s.id='share'; s.textContent=JSON.stringify(p).replace(/</g,'\\u003c'); h.setAttribute('data-copyid',p.id); h.querySelector('body').insertBefore(s,h.querySelector('body script')); return '<!DOCTYPE html>\n'+h.outerHTML; }
+/* عرض جاهز للقراءة فقط داخل الملف، لمعاينات البريد مثل Outlook التي لا تشغّل الأكواد. يستبدله النظام فور عمله.
+   بلا أزرار أو خانات، لأن بعض المعاينات تحذفها بما فيها من نص */
+function staticView(){ const f=V.f, so=V.sort, mo=V.more, t0=T; V.f=F0(); V.sort={}; V.more={};
+  try{ const P=PAGES.dash(), pages=['sum','ctr','con','itm','pri','all'].map(k=>[eyeOf(k),PAGES[k]().body]), t=document.createElement('template');
+    t.innerHTML=`<div id="b">${bandHtml(P)}</div><div id="m"><p class="flag">عرض للقراءة فقط. للبحث والتصفية والتعديل نزّلوا الملف على الجهاز وافتحوه في كروم أو إيدج.</p>${P.body}${pages.map(([n,b])=>`<h2>${n}</h2>${b}`).join('')}</div>`; const c=t.content;
+    c.querySelectorAll('.filters,.tools,select,input,.np,.sh i').forEach(e=>e.remove());
+    c.querySelectorAll('.more').forEach(e=>{ const n=document.createElement('p'); n.className='muted'; n.textContent='تظهر هنا أول 300 صف. بقية الصفوف في النظام بعد فتحه في المتصفح.'; e.replaceWith(n); });
+    c.querySelectorAll('.po').forEach(e=>e.closest('th')?e.remove():e.classList.remove('po'));
+    c.querySelectorAll('button').forEach(e=>{ const n=document.createElement(e.matches('.link,.sh')?'span':'div'); if(!e.matches('.link,.sh')) n.className=e.className; n.append(...e.childNodes); e.replaceWith(n); });
+    c.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{ if(a.name.startsWith('data-')||a.name.startsWith('aria-')) e.removeAttribute(a.name); }));
+    return [c.querySelector('#b').innerHTML,c.querySelector('#m').innerHTML]; }finally{ V.f=f; V.sort=so; V.more=mo; T=t0; } }
+function shareHtml(p){ const h=SHELL.cloneNode(true), [band,main]=staticView(), be=h.querySelector('#band'); be.innerHTML=band; be.setAttribute('style','background-color:#3A565D;color:#fff'); h.querySelector('#main').innerHTML=main; h.querySelector('#demo').hidden=true; const s=document.createElement('script'); s.type='application/json'; s.id='share'; s.textContent=JSON.stringify(p).replace(/</g,'\\u003c'); h.setAttribute('data-copyid',p.id); h.querySelector('body').insertBefore(s,h.querySelector('body script')); return '<!DOCTYPE html>\n'+h.outerHTML; }
 /* قراءة نسخة مشاركة HTML أو نسخة احتياطية JSON، والتحقق من سلامتها. لا يُنفَّذ أي كود من الملف */
 function readShare(text,fileName){ let o; const t=text.replace(/^\ufeff/,'').trimStart();
   if(t[0]==='{') o=JSON.parse(t); else { const e=new DOMParser().parseFromString(text,'text/html').getElementById('share'); if(!e) throw Error('هذا الملف لا يحتوي على بيانات مشاركة. قد يكون نسخة النظام الفارغة'); o=JSON.parse(e.textContent); }
@@ -29,7 +40,7 @@ function askShare(k){ if(isEmpty()||!M.recs.length) return ask('لا توجد ب
   if(!SHELL) return ask('التصدير غير متاح من هذا الملف','<p class="flag">افتحوا النسخة النهائية ذات الملف الواحد من مجلد dist لتصدير نسخة مشاركة.</p>','');
   const miss=['A','B'].filter(s=>!D.raw[s]).map(s=>SRCN[s]), pend=['A','B'].some(s=>V.pend[s]);
   ask(k==='new'?'تصدير نسخة محدثة':'تصدير نسخة مشاركة كاملة',facts(numFacts(inspect({data:D})))+(miss.length?`<p class="flag">${miss.join(' و')} غير مرفوع، فلن يكون في النسخة.</p>`:'')+(pend?'<p class="flag">توجد معاينة لم تُعتمد بعد، ولن تدخل في النسخة.</p>':'')+WARN,`<button class="btn" data-share="${k}">تنزيل النسخة</button><button class="btn ghost" data-share="${k}" data-html="1">تنزيل ملف HTML واحد</button>`); }
-const helpText=p=>['المستحقات المالية: نسخة مشاركة كاملة',`رقم النسخة ${p.rev}، الإصدار ${p.ver}، أُنشئت ${fmtDT(p.created)}`,`${plural(p.sum.n,QL)} بقيمة ${fmtS(p.sum.v)} ر.س`,'','طريقة الفتح:','1. فكوا ضغط الملف في مجلد على الجهاز.',`2. افتحوا «${p.name}.html» بنقرة مزدوجة في كروم أو إيدج. تظهر البيانات فورًا دون رفع ملفات إكسل.`,'3. تُحفظ تعديلاتكم على الجهاز الجديد. لإرسالها اضغطوا «تصدير نسخة محدثة».','','إن فُتح النظام بلا بيانات: من صفحة «تحديث البيانات» اضغطوا «استيراد نسخة مشاركة» واختاروا ملف ZIP نفسه أو ملف JSON.','','الملف يحمل بيانات مالية. لا ترسلوه إلا إلى من يحق له الاطلاع.'].join('\r\n');
+const helpText=p=>['المستحقات المالية: نسخة مشاركة كاملة',`رقم النسخة ${p.rev}، الإصدار ${p.ver}، أُنشئت ${fmtDT(p.created)}`,`${plural(p.sum.n,QL)} بقيمة ${fmtS(p.sum.v)} ر.س`,'','طريقة الفتح:','1. فكوا ضغط الملف في مجلد على الجهاز.',`2. افتحوا «${p.name}.html» بنقرة مزدوجة في كروم أو إيدج. تظهر البيانات فورًا دون رفع ملفات إكسل.`,'3. تُحفظ تعديلاتكم على الجهاز الجديد. لإرسالها اضغطوا «تصدير نسخة محدثة».','','إن فُتح النظام بلا بيانات: من صفحة «تحديث البيانات» اضغطوا «استيراد نسخة مشاركة» واختاروا ملف ZIP نفسه أو ملف JSON.','','معاينة Outlook وبرامج البريد تعرض البيانات للقراءة فقط. للتعديل والبحث نزّلوا الملف وافتحوه في المتصفح.','','الملف يحمل بيانات مالية. لا ترسلوه إلا إلى من يحق له الاطلاع.'].join('\r\n');
 /* مطابقة نسخة مقروءة مع البيانات الحالية: العدد والقيمة وكل أولوية وسببها */
 const sameAs=(b,p)=>JSON.stringify(b.data)===JSON.stringify(p.data)&&b.k.n===M.recs.length&&b.k.v===r2(sumOf(M.recs))&&compute(b.d).recs.every((r,i)=>r.pri===M.recs[i].pri&&r.why===M.recs[i].why);
 async function doShare(k,one){ const name=one?`المستحقات_المالية_الإصدار_${VER}_مع_البيانات`:shareName(k), rev=(+D.rev||0)+1, was=D.log;
@@ -40,6 +51,7 @@ async function doShare(k,one){ const name=one?`المستحقات_المالية
     /* لا تُسلَّم الحزمة إلا بعد فتحها من جديد: النظام مكتمل، والبيانات في الملفين مطابقة للحالية */
     const z=await unzip(await pack.arrayBuffer(),/\.(html|json)$/), html=z[name+'.html'];
     if(code(new DOMParser().parseFromString(html,'text/html'))!==code(document)) throw Error('ملف النظام غير مكتمل');
+    if(!html.includes(fmtS(sumOf(M.recs)))) throw Error('العرض الجاهز لم يكتمل');
     if(!sameAs(readShare(html,name),p)||!sameAs(readShare(z['بيانات_النسخة.json'],name),p)) throw Error('لم تطابق النسخة البيانات الحالية');
     D.rev=rev; one?dl(new Blob([html],{type:'text/html;charset=utf-8'}),name+'.html'):dl(pack,name+'.zip'); $('#dlg').close(); render(); toast(SAVED);
   }catch(x){ D.log=was; $('#dlg').close(); toast('تعذر تجهيز النسخة، ولم يُنزَّل أي ملف: '+x.message,1); } }

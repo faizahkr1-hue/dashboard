@@ -229,6 +229,14 @@ def share(s):
     p.evaluate("go('upd')"); p.click('[data-ask=full]')
     with p.expect_download() as x: p.click('[data-html]')
     h1=os.path.join(s.tmp,x.value.suggested_filename); x.value.save_as(h1); s.ok('اسم ملف HTML الواحد',os.path.basename(h1),'المستحقات_المالية_الإصدار_1.1_مع_البيانات.html'); b1=p.evaluate(STATE)
+    # معاينة البريد: بلا أكواد، ثم بلا أكواد ولا تنسيق ولا أزرار، ثم إطار معزول
+    k=json.loads(b1); need=[f"{k['v']:,.2f}",'إجمالي قيمة المطالبات (ر.س)','حرجة','من الجهاز الثاني','شركة اختبار 1','5500100']; b0=pw.chromium.launch(**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {}))
+    q=b0.new_context(java_script_enabled=False).new_page(); q.goto('file://'+h1); x=q.inner_text('body'); s.ok('معاينة بلا أكواد: البيانات ظاهرة',[w for w in need if w not in x],[]); s.ok('المعاينة لا تقول إن البيانات غير مرفوعة','لم تُرفع بيانات بعد' in x,False)
+    s.ok('لا أزرار ولا خانات في العرض الجاهز',q.locator('#band button,#main button,#main select,#main input').count(),0); s.ok('بطاقات العرض الجاهز',q.locator('#band .kc').count(),7)
+    strip=re.sub(r'(?is)<(script|style|noscript|button|select)\b.*?</\1>|<(meta|link|input|img)\b[^>]*>','',open(h1,encoding='utf8').read()); q.set_content('<meta charset=utf-8>'+strip); x=q.inner_text('body'); s.ok('بعد تنقية برنامج البريد للملف: البيانات مقروءة',[w for w in need if w not in x],[])
+    for box in ('','allow-scripts'):
+        o=os.path.join(s.tmp,'mail.html'); open(o,'w',encoding='utf8').write(f'<iframe sandbox="{box}" style="width:1300px;height:800px" src="{os.path.basename(h1)}"></iframe>'); q=b0.new_page(); q.goto('file://'+o); q.wait_for_timeout(500); x=q.frame_locator('iframe').locator('body').inner_text(); s.ok(f'إطار معزول ({box or "بلا أكواد"}): البيانات ظاهرة',[f"{k['v']:,.2f}" in x,'لم تُرفع بيانات بعد' in x],[True,False])
+    b0.close()
     d3=Dev(pw,s,'d_new',offline=True); q=d3.open(h1); s.ok('جهاز جديد بلا بيانات محلية: كل شيء يظهر تلقائيًا',[q.evaluate('localStorage.length'),q.evaluate(STATE)==b1,q.locator('.bar').count()>20],[0,True,True]); look(s,q,'التصميم في ملف HTML الواحد')
     for n,v in [('فارغ','JSON.stringify(fresh())'),('معطوب',"'{x'"),('ناقص',"'{\"raw\":{\"A\":{\"head\":[null],\"rows\":[[1]],\"rn\":[2]}},\"set\":{},\"log\":[],\"edits\":{\"mod\":5,\"add\":[{\"src\":\"A\",\"key\":7}]}}'")]:
         q.evaluate(f"localStorage.setItem(KEY0,{v});localStorage.setItem(KEY,{v})"); q.reload(); 
@@ -238,7 +246,7 @@ def share(s):
     q.reload(); q.evaluate("setPri(M.recs[2].key,{p:'منخفضة',w:'تعديل جديد'})"); n1=q.evaluate(STATE); q=d3.open(h1); s.ok('التعديل الجديد يبقى على الجهاز الجديد',[q.evaluate(STATE)==n1,n1!=b1],[True,True]); d3.c.close()
     p.keyboard.press('Control+s'); s.ok('Ctrl+S يفتح تصدير نسخة المشاركة',p.locator('[data-share]').count(),2); p.click('#dlg [data-act=close]')
     # ملفات غير صالحة
-    bad=os.path.join(s.tmp,'bad.html'); open(bad,'w',encoding='utf8').write(t.replace('من الجهاز الثاني','محرّف',1)); p.evaluate("go('upd')")
+    bad=os.path.join(s.tmp,'bad.html'); open(bad,'w',encoding='utf8').write(t.replace('من الجهاز الثاني','محرّف')); p.evaluate("go('upd')")
     for n,f,w in [('نسخة محرّفة',bad,'تالف'),('ملف النظام الفارغ',s.url[7:],'لا يحتوي على بيانات')]: p.locator('[data-imp]').first.set_input_files(f); p.wait_for_timeout(300); s.ok(f'رفض {n}',[w in p.inner_text('#toast'),p.evaluate(STATE)==b],[True,True])
     p=d2.open(g); p.evaluate("go('upd')"); p.click('[data-act=wipe]'); s.ok('حذف البيانات داخل نسخة مشاركة',p.evaluate('[Object.keys(localStorage).length,M.recs.length]'),[0,0]); s.ok('والتنبيه إلى أن الملف نفسه يحمل بياناته','احذفوا الملف نفسه' in p.inner_text('#toast'))
     p=d2.open(bad); s.ok('ملف تغيّر أثناء النقل: البيانات ظاهرة مع تحذير',['تغيّر محتوى الملف' in p.inner_text('#dlg'),p.evaluate('M.recs.length')],[True,json.loads(b)['n']])
