@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""يجمع المشروع في ملف HTML واحد: dist/المستحقات_المالية_الإصدار_1.0.html
+"""يجمع المشروع في ملف HTML واحد: dist/المستحقات_المالية_الإصدار_1.1.html
 التشغيل: python3 scripts/build_single.py   (لا يحتاج إنترنت ولا مكتبات خارجية)"""
 import base64, os, re
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -20,5 +20,5 @@ html=re.sub(r'<script src="js/([^"]+)"></script>',js,html)
 html=re.sub(r'src="(assets/[^"]+)"',lambda m:f'src="{data(m.group(1),MIME[os.path.splitext(m.group(1))[1]])}"',html)
 html=html.replace("script-src 'self' file:","script-src 'unsafe-inline'").replace("style-src 'self' file: 'unsafe-inline'","style-src 'unsafe-inline'").replace("img-src 'self' file: data: blob:","img-src data: blob:").replace("font-src 'self' file: data:","font-src data:")
 os.makedirs(os.path.join(R,'dist'),exist_ok=True)
-out=os.path.join(R,'dist','المستحقات_المالية_الإصدار_1.0.html')
+out=os.path.join(R,'dist','المستحقات_المالية_الإصدار_1.1.html')
 open(out,'w',encoding='utf8').write(html); print('تم:',out,len(html)//1024,'KB')

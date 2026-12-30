@@ -99,7 +99,7 @@ document.addEventListener('click',e=>{ const t=e.target.closest('[data-tab],[dat
   else if(d.more){ V.more[d.more]=1; render(); }
   else if(d.tpl){ const s=d.tpl, i=TPL[s].indexOf('أولوية الصرف'); dl(writeXlsx([{name:s==='A'?'أوامر صرف بلا سيولة':'مستحقات بلا أوامر صرف',head:TPL[s],rows:[],lists:[[i,`"${PRI.join(',')}"`]]}]),`قالب_${s==='A'?'أوامر_صرف_بلا_سيولة':'مستحقات_بلا_أوامر_صرف'}.xlsx`); }
   else if(d.undo) undo(d.undo);
-  else if(d.ask) askShare(d.ask); else if(d.share) doShare(d.share);
+  else if(d.ask) askShare(d.ask); else if(d.share) doShare(d.share,d.html);
   else if(d.rmcopy){ if(!confirm('حذف تعديلات هذه النسخة من هذا الجهاز؟ لا يتأثر ملفها، ويعود إلى محتواه عند تصديره.')) return; localStorage.removeItem(d.rmcopy); render(); toast('حُذفت'); }
   else if(d.ed) editForm(d.ed); else if(d.del) delRec(d.del);
   else if(d.rev){ const [k,key]=d.rev.split(/\|(.*)/), E=D.edits; if(k==='pri') delete D.pri[key]; else if(k==='mod') delete E.mod[key]; else if(k==='add'){ if(!confirm('حذف هذا المستحق المضاف يدويًا نهائيًا؟')) return; E.add=E.add.filter(a=>a.key!==key); delete D.pri[key]; } else delete E.del[key]; recompute(); render(); toast('أُلغي التعديل'); }
@@ -134,6 +134,9 @@ document.addEventListener('pointermove',tip); document.addEventListener('focusin
 function loadShare(){ D=norm(SHARE.data); D.rev=+SHARE.rev||D.rev; recompute(); base0=JSON.stringify(D); }
 (()=>{ let o=null, bad=!!SHEL&&!SHARE; try{ o=JSON.parse(localStorage.getItem(KEY)); }catch{}
   if(SHARE&&(!okD(SHARE.data)||crcOf(SHARE)!==SHARE.crc)) bad=true;
-  try{ if(okD(o)){ D=norm(o); if(SHARE) D.origin={name:SHARE.name}; recompute(); } else if(SHARE&&!bad) loadShare(); else { D=fresh(); recompute(); } render(); }catch{ base0=null; D=fresh(); recompute(); render(); }
-  if(bad) ask('النسخة تالفة','<p class="flag">بيانات المشاركة داخل هذا الملف ناقصة أو تالفة. استوردوا ملف ZIP الأصلي، أو اطلبوا تصدير نسخة جديدة.</p>',impBtn('استيراد نسخة مشاركة','')); else flush();
+  /* الأولوية: تعديلات هذا الجهاز إن حملت بيانات، ثم البيانات التي داخل الملف، ثم نظام فارغ. فشل أي مصدر ينقل إلى الذي يليه */
+  const draw=f=>{ try{ base0=null; f(); recompute(); render(); return true; }catch{ base0=null; return false; } }, has=x=>okD(x)&&(x.raw.A||x.raw.B);
+  const inFile=SHARE&&has(SHARE.data);
+  (okD(o)&&(!inFile||has(o))&&draw(()=>{ D=norm(o); if(SHARE) D.origin={name:SHARE.name}; }))||(inFile&&draw(loadShare))||draw(()=>{ D=fresh(); });
+  if(bad) ask(inFile?'راجعوا أرقام هذه النسخة':'النسخة تالفة',`<p class="flag">${inFile?'تغيّر محتوى الملف بعد تصديره. البيانات معروضة كما وصلت، فقارنوا الإجمالي بالجهاز الأول أو استوردوا الملف الأصلي.':'بيانات المشاركة داخل هذا الملف ناقصة أو تالفة. استوردوا ملف المشاركة الأصلي، أو اطلبوا تصدير نسخة جديدة.'}</p>`,impBtn('استيراد نسخة مشاركة','')); else flush();
   if(LOST) warnLost('lost'); else if(SAVEDPAGE&&isEmpty()) warnLost('saved'); else if(SHARE&&!bad) toast(`فُتحت نسخة مشاركة رقم ${fmtN(+SHARE.rev||1)}، الإصدار ${SHARE.ver}: ${plural(M.recs.length,QL)}. آخر تحديث ${fmtDT(D.updated)}`); remember('replaceState'); })();

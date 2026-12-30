@@ -185,7 +185,7 @@ class Dev:
         o=t[:-4]; zipfile.ZipFile(t).extractall(o); return next(os.path.join(o,n) for n in os.listdir(o) if n.endswith('.html'))
     def export(d,k):
         d.p.evaluate("go('upd')"); d.p.click(f'[data-ask={k}]')
-        with d.p.expect_download() as x: d.p.click('[data-share]')
+        with d.p.expect_download() as x: d.p.click('[data-share]:not([data-html])')
         f=os.path.join(d.dir,x.value.suggested_filename); x.value.save_as(f); d.msg=d.p.inner_text('#toast'); return f
 def share(s):
     """النقل بين جهازين: ملفا تعريف متصفح منفصلان"""
@@ -200,20 +200,20 @@ def share(s):
     p.click('[data-act=addClaim]'); p.fill('#ef [name=contract]','C-9'); p.fill('#ef [name=ctrRaw]','مقاول مضاف'); p.fill('#ef [name=valRaw]','5000'); p.select_option('#ef [name=pri]','متوسطة'); p.click('#ef button[type=submit]')
     p.evaluate("go('set')"); p.fill('#dict','7777 | بند يدوي'); p.click('[data-act=dict]'); a=p.evaluate(STATE)
     f1=d1.export('full'); s.ok('اسم النسخة ورسالتها',[os.path.basename(f1),d1.msg],['المستحقات_المالية_نسخة_مشاركة_كاملة.zip','تم إنشاء نسخة مشاركة كاملة تحتوي على البيانات والتعديلات الحالية.'])
-    z=zipfile.ZipFile(f1); s.ok('الحزمة سليمة وفيها ثلاثة ملفات',[z.testzip(),sorted(n.split('.')[-1] for n in z.namelist())],[None,['html','json','txt']]); j=json.loads(z.read('بيانات_النسخة.json')); s.ok('البيانات داخل الحزمة فعليًا',[j['sum']['n'],len(j['unified']['rows']),len(j['data']['raw']['A']['rows']),len(j['data']['raw']['B']['rows']),j['data']['raw']['A']['file'],j['ver'],bool(j['data']['updated']),len(j['data']['pri'])],[X['n'],X['n'],40,55,os.path.basename(A),'1.0',True,5])
+    z=zipfile.ZipFile(f1); s.ok('الحزمة سليمة وفيها ثلاثة ملفات',[z.testzip(),sorted(n.split('.')[-1] for n in z.namelist())],[None,['html','json','txt']]); j=json.loads(z.read('بيانات_النسخة.json')); s.ok('البيانات داخل الحزمة فعليًا',[j['sum']['n'],len(j['unified']['rows']),len(j['data']['raw']['A']['rows']),len(j['data']['raw']['B']['rows']),j['data']['raw']['A']['file'],j['ver'],bool(j['data']['updated']),len(j['data']['pri'])],[X['n'],X['n'],40,55,os.path.basename(A),'1.1',True,5])
     p=d1.open(main); s.ok('الجهاز الأول: الحفظ بعد إغلاق المتصفح وتشغيله',p.evaluate(STATE)==a)
     # الجهاز الثاني: لا شيء محفوظ عليه
     g=d2.take(f1); f0=os.path.join(s.tmp,'keep.zip'); shutil.copy(f1,f0); d1.c.close(); d1.c=None; os.rename(d1.dir,d1.dir+'_away') # الجهاز الأول غير متاح إطلاقًا
     p=d2.open(g); s.ok('الجهاز الثاني: البيانات والتعديلات والأولويات مطابقة عند الفتح مباشرة',[p.evaluate('localStorage.length'),p.evaluate(STATE)==a],[0,True]); s.ok('السبب بنصه الحرفي',p.evaluate(f"M.byKey.get('{keys[0]}').why"),W)
     p.evaluate("window.DL=0;const o=dl;dl=(...a)=>{DL++;return o(...a)};0"); p.mouse.click(600,5); p.click('h1'); p.wait_for_timeout(300); s.ok('النقر على مساحة فارغة لا يفعل شيئًا',p.evaluate('DL'),0)
-    s.ok('اللوحة والرسوم على الجهاز الثاني',[p.locator('#band .kc').count(),p.locator('.bar').count()>20,'حرجة' in p.inner_text('#main')],[7,True,True]); look(s,p,'التصميم نفسه على الجهاز الثاني'); p.evaluate("go('upd')"); s.ok('اسم النسخة ورقمها والإصدار',[w for w in ['المستحقات_المالية_نسخة_مشاركة_كاملة','رقم 1','الإصدار 1.0'] if w not in p.inner_text('#main')],[])
+    s.ok('اللوحة والرسوم على الجهاز الثاني',[p.locator('#band .kc').count(),p.locator('.bar').count()>20,'حرجة' in p.inner_text('#main')],[7,True,True]); look(s,p,'التصميم نفسه على الجهاز الثاني'); p.evaluate("go('upd')"); s.ok('اسم النسخة ورقمها والإصدار',[w for w in ['المستحقات_المالية_نسخة_مشاركة_كاملة','رقم 1','الإصدار 1.1'] if w not in p.inner_text('#main')],[])
     s.ok('كل الصفحات تعمل على الجهاز الثاني',p.evaluate("P=>P.filter(t=>{go(t);return document.querySelector('#main').innerText.length<100})",PAGES),[])
     p.evaluate("go('all')"); k=p.evaluate('M.recs[20].key'); p.select_option(f'[data-pri="{k}"]','عالية'); i=p.locator(f'[data-why="{k}"]'); i.fill('من الجهاز الثاني'); i.press('Enter'); p.wait_for_timeout(400); b=p.evaluate(STATE); p=d2.open(g); s.ok('الجهاز الثاني: التعديل الجديد يبقى بعد إعادة تشغيل المتصفح',[p.evaluate(STATE)==b,b!=a],[True,True])
     f2=d2.export('new'); s.ok('اسم النسخة المحدثة','نسخة_محدثة' in f2)
     os.rename(d1.dir+'_away',d1.dir); p=d1.open(d1.take(f2)); s.ok('النسخة المحدثة تحمل التعديل الجديد إلى الجهاز الأول',[p.evaluate(STATE)==b,p.evaluate('SHARE.rev')],[True,2])
     p.evaluate("setPri(M.recs[1].key,{p:'حرجة'});flush()"); p=d1.open(main); s.ok('فتح نسخة مشاركة لا يمس بيانات الجهاز الأصلية',p.evaluate(STATE)==a)
     # الاستيراد داخل النظام
-    p.evaluate("go('upd')"); p.locator('[data-imp]').first.set_input_files(f2); p.wait_for_selector('[data-act=doImport]'); x=p.inner_text('#dlg'); k=json.loads(b); s.ok('بطاقة الاستيراد تعرض تفاصيل النسخة',[w for w in ['اسم النسخة','نسخة_محدثة','تاريخ إنشائها','رقم الإصدار','1.0','عدد المستحقات',str(k['n']),'عدد العقود','عدد المقاولين',f"{k['v']:,.2f}",'عدد الأولويات اليدوية','آخر تحديث','اعتماد واستيراد البيانات'] if w not in x],[])
+    p.evaluate("go('upd')"); p.locator('[data-imp]').first.set_input_files(f2); p.wait_for_selector('[data-act=doImport]'); x=p.inner_text('#dlg'); k=json.loads(b); s.ok('بطاقة الاستيراد تعرض تفاصيل النسخة',[w for w in ['اسم النسخة','نسخة_محدثة','تاريخ إنشائها','رقم الإصدار','1.1','عدد المستحقات',str(k['n']),'عدد العقود','عدد المقاولين',f"{k['v']:,.2f}",'عدد الأولويات اليدوية','آخر تحديث','اعتماد واستيراد البيانات'] if w not in x],[])
     s.ok('المعاينة لا تغير البيانات',p.evaluate(STATE)==a); p.click('[data-act=doImport]'); s.ok('الاستيراد ينقل كل شيء',p.evaluate(STATE)==b); p.wait_for_timeout(400); p.evaluate("go('upd')"); p.click('[data-act=undoImport]'); s.ok('التراجع عن الاستيراد',p.evaluate(STATE)==a)
     p.locator('[data-imp]').first.set_input_files(f2); p.click('[data-act=doImport]'); p.wait_for_timeout(400); p=d1.open(main); s.ok('المستورد يُحفظ على الجهاز',p.evaluate(STATE)==b)
     # كل الصيغ تُستورد: HTML المستخرج، وJSON، وحزمة أعاد المستخدم ضغطها داخل مجلد
@@ -225,12 +225,23 @@ def share(s):
     for n,f,w in [('بيانات أُزيلت أثناء النقل',cut,'أُزيلت من الملف'),('صفحة محفوظة من المتصفح',sv,'حُفظت هذه الصفحة')]:
         d3=Dev(pw,s,'d_'+os.path.basename(f)[:3]); q=d3.open(f); s.ok(n+': تنبيه صريح',w in q.inner_text('#dlg')); q.locator('#dlg [data-imp]').set_input_files(f2); q.click('[data-act=doImport]'); s.ok(n+': الاستيراد من التنبيه يعيد البيانات',q.evaluate(STATE)==b); d3.c.close()
     d3=Dev(pw,s,'d_blk'); d3.open(h2); d3.c.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw new Error('blocked')}});addEventListener('DOMContentLoaded',()=>{},1)"); d3.p.reload(); s.ok('تظهر البيانات حتى إن منع الجهاز التخزين المحلي',d3.p.evaluate(STATE)==b); d3.c.close()
-    p.keyboard.press('Control+s'); s.ok('Ctrl+S يفتح تصدير نسخة المشاركة',p.locator('[data-share]').count(),1); p.click('#dlg [data-act=close]')
+    # ملف HTML واحد على أجهزة جديدة: تخزين فارغ أو معطوب لا يحجب البيانات المضمّنة
+    p.evaluate("go('upd')"); p.click('[data-ask=full]')
+    with p.expect_download() as x: p.click('[data-html]')
+    h1=os.path.join(s.tmp,x.value.suggested_filename); x.value.save_as(h1); s.ok('اسم ملف HTML الواحد',os.path.basename(h1),'المستحقات_المالية_الإصدار_1.1_مع_البيانات.html'); b1=p.evaluate(STATE)
+    d3=Dev(pw,s,'d_new',offline=True); q=d3.open(h1); s.ok('جهاز جديد بلا بيانات محلية: كل شيء يظهر تلقائيًا',[q.evaluate('localStorage.length'),q.evaluate(STATE)==b1,q.locator('.bar').count()>20],[0,True,True]); look(s,q,'التصميم في ملف HTML الواحد')
+    for n,v in [('فارغ','JSON.stringify(fresh())'),('معطوب',"'{x'"),('ناقص',"'{\"raw\":{\"A\":{\"head\":[null],\"rows\":[[1]],\"rn\":[2]}},\"set\":{},\"log\":[],\"edits\":{\"mod\":5,\"add\":[{\"src\":\"A\",\"key\":7}]}}'")]:
+        q.evaluate(f"localStorage.setItem(KEY0,{v});localStorage.setItem(KEY,{v})"); q.reload(); 
+        if n!='ناقص': s.ok(f'تخزين محلي {n} لا يحجب البيانات',q.evaluate(STATE)==b1)
+        else: s.ok('تخزين محلي ناقص لا يفتح واجهة فارغة',q.evaluate('M.recs.length')>0)
+        q.evaluate("localStorage.clear()")
+    q.reload(); q.evaluate("setPri(M.recs[2].key,{p:'منخفضة',w:'تعديل جديد'})"); n1=q.evaluate(STATE); q=d3.open(h1); s.ok('التعديل الجديد يبقى على الجهاز الجديد',[q.evaluate(STATE)==n1,n1!=b1],[True,True]); d3.c.close()
+    p.keyboard.press('Control+s'); s.ok('Ctrl+S يفتح تصدير نسخة المشاركة',p.locator('[data-share]').count(),2); p.click('#dlg [data-act=close]')
     # ملفات غير صالحة
     bad=os.path.join(s.tmp,'bad.html'); open(bad,'w',encoding='utf8').write(t.replace('من الجهاز الثاني','محرّف',1)); p.evaluate("go('upd')")
     for n,f,w in [('نسخة محرّفة',bad,'تالف'),('ملف النظام الفارغ',s.url[7:],'لا يحتوي على بيانات')]: p.locator('[data-imp]').first.set_input_files(f); p.wait_for_timeout(300); s.ok(f'رفض {n}',[w in p.inner_text('#toast'),p.evaluate(STATE)==b],[True,True])
     p=d2.open(g); p.evaluate("go('upd')"); p.click('[data-act=wipe]'); s.ok('حذف البيانات داخل نسخة مشاركة',p.evaluate('[Object.keys(localStorage).length,M.recs.length]'),[0,0]); s.ok('والتنبيه إلى أن الملف نفسه يحمل بياناته','احذفوا الملف نفسه' in p.inner_text('#toast'))
-    p=d2.open(bad); s.ok('فتح نسخة تالفة يعرض تحذيرًا','تالفة' in p.inner_text('#dlg'))
+    p=d2.open(bad); s.ok('ملف تغيّر أثناء النقل: البيانات ظاهرة مع تحذير',['تغيّر محتوى الملف' in p.inner_text('#dlg'),p.evaluate('M.recs.length')],[True,json.loads(b)['n']])
     d1.c.close(); d2.c.close()
 
 def privacy(s):
@@ -266,7 +277,7 @@ def job(a):
         except Exception as e: s.lines.append(f'فشل توقف الجزء {PARTS[i].__name__}: {str(e)[:600]}'); s.fails.append(PARTS[i].__name__)
         l,f=s.end(); return ['\n== '+u.split('/')[-1]+': '+PARTS[i].__doc__.strip()]+l,f
 if __name__=='__main__':
-    U=[u for u in [f'file://{R}/index.html',f'file://{R}/dist/المستحقات_المالية_الإصدار_1.0.html'] if os.path.exists(u[7:])]; fails=[]; n=0
+    U=[u for u in [f'file://{R}/index.html',f'file://{R}/dist/المستحقات_المالية_الإصدار_1.1.html'] if os.path.exists(u[7:])]; fails=[]; n=0
     with ProcessPoolExecutor(4) as ex:
         for l,f in ex.map(job,[(u,i) for u in U for i in range(len(PARTS))]): print('\n'.join(l)); fails+=f; n+=sum(x.startswith('نجح') for x in l)
     print(f'\nالنتيجة: نجح {n}،','كل الاختبارات نجحت' if not fails else f'فشل {len(fails)}: {fails}'); sys.exit(1 if fails else 0)

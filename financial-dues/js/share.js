@@ -28,11 +28,11 @@ const shareName=k=>{ const d=new Date(), t=String(d.getHours()).padStart(2,'0')+
 function askShare(k){ if(isEmpty()||!M.recs.length) return ask('لا توجد بيانات للمشاركة',`<p class="flag">${NOSHARE}</p>`,'<button class="btn" data-tab="upd">تحديث البيانات</button>');
   if(!SHELL) return ask('التصدير غير متاح من هذا الملف','<p class="flag">افتحوا النسخة النهائية ذات الملف الواحد من مجلد dist لتصدير نسخة مشاركة.</p>','');
   const miss=['A','B'].filter(s=>!D.raw[s]).map(s=>SRCN[s]), pend=['A','B'].some(s=>V.pend[s]);
-  ask(k==='new'?'تصدير نسخة محدثة':'تصدير نسخة مشاركة كاملة',facts(numFacts(inspect({data:D})))+(miss.length?`<p class="flag">${miss.join(' و')} غير مرفوع، فلن يكون في النسخة.</p>`:'')+(pend?'<p class="flag">توجد معاينة لم تُعتمد بعد، ولن تدخل في النسخة.</p>':'')+WARN,`<button class="btn" data-share="${k}">تنزيل النسخة</button>`); }
+  ask(k==='new'?'تصدير نسخة محدثة':'تصدير نسخة مشاركة كاملة',facts(numFacts(inspect({data:D})))+(miss.length?`<p class="flag">${miss.join(' و')} غير مرفوع، فلن يكون في النسخة.</p>`:'')+(pend?'<p class="flag">توجد معاينة لم تُعتمد بعد، ولن تدخل في النسخة.</p>':'')+WARN,`<button class="btn" data-share="${k}">تنزيل النسخة</button><button class="btn ghost" data-share="${k}" data-html="1">تنزيل ملف HTML واحد</button>`); }
 const helpText=p=>['المستحقات المالية: نسخة مشاركة كاملة',`رقم النسخة ${p.rev}، الإصدار ${p.ver}، أُنشئت ${fmtDT(p.created)}`,`${plural(p.sum.n,QL)} بقيمة ${fmtS(p.sum.v)} ر.س`,'','طريقة الفتح:','1. فكوا ضغط الملف في مجلد على الجهاز.',`2. افتحوا «${p.name}.html» بنقرة مزدوجة في كروم أو إيدج. تظهر البيانات فورًا دون رفع ملفات إكسل.`,'3. تُحفظ تعديلاتكم على الجهاز الجديد. لإرسالها اضغطوا «تصدير نسخة محدثة».','','إن فُتح النظام بلا بيانات: من صفحة «تحديث البيانات» اضغطوا «استيراد نسخة مشاركة» واختاروا ملف ZIP نفسه أو ملف JSON.','','الملف يحمل بيانات مالية. لا ترسلوه إلا إلى من يحق له الاطلاع.'].join('\r\n');
 /* مطابقة نسخة مقروءة مع البيانات الحالية: العدد والقيمة وكل أولوية وسببها */
 const sameAs=(b,p)=>JSON.stringify(b.data)===JSON.stringify(p.data)&&b.k.n===M.recs.length&&b.k.v===r2(sumOf(M.recs))&&compute(b.d).recs.every((r,i)=>r.pri===M.recs[i].pri&&r.why===M.recs[i].why);
-async function doShare(k){ const name=shareName(k), rev=(+D.rev||0)+1, was=D.log;
+async function doShare(k,one){ const name=one?`المستحقات_المالية_الإصدار_${VER}_مع_البيانات`:shareName(k), rev=(+D.rev||0)+1, was=D.log;
   try{ if(isEmpty()||!M.recs.length) throw Error(NOSHARE);
     D.log=[{t:new Date().toISOString(),src:'',a:k==='new'?'تصدير نسخة محدثة':'تصدير نسخة مشاركة',f:`${name}، نسخة رقم ${rev}`,n:M.recs.length,v:r2(sumOf(M.recs))},...D.log];
     const p=payload(name,rev), code=d=>[...d.querySelectorAll('script[data-app],style[data-app]')].map(e=>e.textContent).join('\n');
@@ -41,7 +41,7 @@ async function doShare(k){ const name=shareName(k), rev=(+D.rev||0)+1, was=D.log
     const z=await unzip(await pack.arrayBuffer(),/\.(html|json)$/), html=z[name+'.html'];
     if(code(new DOMParser().parseFromString(html,'text/html'))!==code(document)) throw Error('ملف النظام غير مكتمل');
     if(!sameAs(readShare(html,name),p)||!sameAs(readShare(z['بيانات_النسخة.json'],name),p)) throw Error('لم تطابق النسخة البيانات الحالية');
-    D.rev=rev; dl(pack,name+'.zip'); $('#dlg').close(); render(); toast(SAVED);
+    D.rev=rev; one?dl(new Blob([html],{type:'text/html;charset=utf-8'}),name+'.html'):dl(pack,name+'.zip'); $('#dlg').close(); render(); toast(SAVED);
   }catch(x){ D.log=was; $('#dlg').close(); toast('تعذر تجهيز النسخة، ولم يُنزَّل أي ملف: '+x.message,1); } }
 /* ===== الاستيراد: ZIP أو HTML أو JSON ===== */
 async function readAny(f){ const buf=await f.arrayBuffer(), u=new Uint8Array(buf); if(!(u[0]===0x50&&u[1]===0x4b)) return readShare(new TextDecoder().decode(buf),f.name);
