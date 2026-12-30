@@ -9,7 +9,7 @@ R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 X=json.load(open(os.path.join(R,'tests','expected.json'),encoding='utf8')); TOT=round(X['A']+X['B'],2)
 A=os.path.join(R,'samples','عينة_الملف_الأول_أوامر_صرف_بلا_سيولة.xlsx'); B=os.path.join(R,'samples','عينة_الملف_الثاني_المطالبات_المعتمدة.xlsx'); BR=os.path.join(R,'tests','عينة_عمود_معاد_تسميته.xlsx')
 PAGES=['dash','sum','all','fa','fb','ctr','con','itm','pri','upd','ra','rb','set','ver','guide']
-BANNED=['الأوزان','الوزن','درجة الأولوية','درجات','النقاط','المعايير','المعيار','التقييم','الحصة','متوسط المطالبة','متوسط المستحق','متوسط القيمة','جودة البيانات','مطابقة الإجماليات','القيمة المحسوبة','القيمة الأصلية','تنبيه','الأخطاء','مدة الانتظار','المخطط الزمني','90 يوم','الإدارة أو الجهة','مطالبات متراكمة','قيمة مرتفعة','undefined','NaN','افتراضية']
+BANNED=['الأوزان','الوزن','درجة الأولوية','درجات','النقاط','المعايير','المعيار','التقييم','الحصة','متوسط المطالبة','متوسط المستحق','متوسط القيمة','جودة البيانات','مطابقة الإجماليات','القيمة المحسوبة','القيمة الأصلية','تنبيه','الأخطاء','مدة الانتظار','المخطط الزمني','90 يوم','الإدارة أو الجهة','مطالبات متراكمة','قيمة مرتفعة','الذكاء الاصطناعي','undefined','NaN','افتراضية']
 SUM="r2(sumOf(M.recs))"
 class S:
     """جلسة متصفح مع مساعدات"""
@@ -231,7 +231,7 @@ def share(s):
     h1=os.path.join(s.tmp,x.value.suggested_filename); x.value.save_as(h1); s.ok('اسم ملف HTML الواحد',os.path.basename(h1),'المستحقات_المالية_الإصدار_1.1_مع_البيانات.html'); b1=p.evaluate(STATE)
     # معاينة البريد: بلا أكواد، ثم بلا أكواد ولا تنسيق ولا أزرار، ثم إطار معزول
     k=json.loads(b1); need=[f"{k['v']:,.2f}",'إجمالي قيمة المطالبات (ر.س)','حرجة','من الجهاز الثاني','شركة اختبار 1','5500100']; b0=pw.chromium.launch(**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {}))
-    q=b0.new_context(java_script_enabled=False).new_page(); q.goto('file://'+h1); x=q.inner_text('body'); s.ok('معاينة بلا أكواد: البيانات ظاهرة',[w for w in need if w not in x],[]); s.ok('المعاينة لا تقول إن البيانات غير مرفوعة','لم تُرفع بيانات بعد' in x,False)
+    q=b0.new_context(java_script_enabled=False).new_page(); q.goto('file://'+h1); s.ok('نسخة المشاركة بلا الملاحظة المحذوفة','الذكاء' in open(h1,encoding='utf8').read(),False); x=q.inner_text('body'); s.ok('معاينة بلا أكواد: البيانات ظاهرة',[w for w in need if w not in x],[]); s.ok('المعاينة لا تقول إن البيانات غير مرفوعة','لم تُرفع بيانات بعد' in x,False)
     s.ok('لا أزرار ولا خانات في العرض الجاهز',q.locator('#band button,#main button,#main select,#main input').count(),0); s.ok('بطاقات العرض الجاهز',q.locator('#band .kc').count(),7)
     strip=re.sub(r'(?is)<(script|style|noscript|button|select)\b.*?</\1>|<(meta|link|input|img)\b[^>]*>','',open(h1,encoding='utf8').read()); q.set_content('<meta charset=utf-8>'+strip); x=q.inner_text('body'); s.ok('بعد تنقية برنامج البريد للملف: البيانات مقروءة',[w for w in need if w not in x],[])
     for box in ('','allow-scripts'):
@@ -256,6 +256,7 @@ def privacy(s):
     """الخصوصية: لا إرسال، ولا أثر بعد الحذف"""
     src={f:open(os.path.join(R,'js',f),encoding='utf8').read() for f in os.listdir(os.path.join(R,'js'))}
     s.ok('لا أوامر اتصال شبكي في الكود',[(f,m) for f,t in src.items() for m in re.findall(r'\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTCPeer|serviceWorker|importScripts|\bimport\s*\(|new Image',t)],[])
+    s.ok('الملاحظة المحذوفة لا تظهر في أي ملف',[f for f,t in src.items() if 'الذكاء' in t or 'الاصطناعي' in t],[])
     s.ok('لا روابط خارجية في الكود',[(f,u) for f,t in src.items() for u in re.findall(r'https?://[^\'"`<> ]+',t) if 'schemas.openxmlformats.org' not in u],[])
     # خادم حقيقي على الجهاز يعد ما يصله. الاتصال به من خارج الصفحة ينجح، ومن داخلها يجب ألا يصل شيء
     p=s.p; got=[]
@@ -268,7 +269,7 @@ def privacy(s):
     s.ev("""async u=>{const w=ms=>new Promise(r=>setTimeout(r,ms));try{await fetch(u+'/fetch',{method:'POST',mode:'no-cors',body:'t'})}catch{}try{const x=new XMLHttpRequest();x.open('POST',u+'/xhr');x.send('t')}catch{}try{navigator.sendBeacon(u+'/beacon','t')}catch{}new Image().src=u+'/img?d=t';for(const [t,k] of [['script','src'],['iframe','src']]){const e=document.createElement(t);e[k]=u+'/'+t;document.body.append(e);e.remove}const f=document.createElement('form');f.action=u+'/form';f.method='post';document.body.append(f);try{f.submit()}catch{}await w(700)}""",u)
     s.ok('سياسة الصفحة تمنع كل محاولات الإرسال: لم يصل شيء',got,['/ctl']); srv.shutdown(); p.reload(); s.er.clear(); s.req.clear()
     s.ok('منع الترجمة والتدقيق السحابي',s.ev("['translate','spellcheck','writingsuggestions'].map(a=>document.documentElement.getAttribute(a))"),['no','false','false'])
-    s.go('upd'); x=p.inner_text('#main'); s.ok('رسالتا الخصوصية',[m in x for m in ['تتم معالجة البيانات وحفظها محلياً داخل هذا الجهاز والمتصفح فقط، ولا يتم إرسالها إلى الذكاء الاصطناعي أو أي خادم خارجي.','عند نقل البيانات إلى جهاز آخر، يجب استخدام نسخة مشاركة أو نسخة احتياطية؛ لأن التخزين المحلي مرتبط بالجهاز والمتصفح الحالي.']],[True,True])
+    s.go('upd'); x=p.inner_text('#main'); s.ok('رسالتا الخصوصية',[m in x for m in ['تتم معالجة البيانات وحفظها محلياً داخل هذا الجهاز والمتصفح فقط.','عند نقل البيانات إلى جهاز آخر، يجب استخدام نسخة مشاركة أو نسخة احتياطية؛ لأن التخزين المحلي مرتبط بالجهاز والمتصفح الحالي.']],[True,True])
     s.both(); s.go('all'); s.ok('الخانات لا تُحفظ في سجل النماذج',[p.get_attribute('#q','autocomplete'),p.get_attribute('.wi','autocomplete')],['off','off'])
     s.ev("go('all',{ctr:M.recs[0].xk})"); s.ok('سجل التنقل بلا بيانات',s.ev("Object.keys(history.state).sort()"),['i','tab']); s.go('ctr'); p.go_back(); p.wait_for_timeout(150); s.ok('الرجوع يستعيد التصفية',s.ev("[V.tab,V.f.ctr===M.recs[0].xk]"),['all',True])
     s.ev("localStorage.setItem(KEY0+':abc','{\"x\":1}')"); q=s.c.new_page(); q.goto(s.url); s.ok('نافذة ثانية ترى البيانات',q.evaluate('M.recs.length'),X['n'])
