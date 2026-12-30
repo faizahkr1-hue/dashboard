@@ -1,97 +1,168 @@
 #!/usr/bin/env python3
-"""اختبار شامل للمشروع في متصفح كروم دون واجهة.
+"""اختبار شامل في متصفح كروم دون واجهة، على المشروع وعلى نسخة الملف الواحد.
 المتطلبات: pip install playwright openpyxl  ثم  playwright install chromium  (أو ضبط CHROME على مسار كروم المثبت)
 التشغيل: python3 tests/test_app.py"""
-import json, os, sys, tempfile, openpyxl
+import csv, json, os, sys, tempfile, openpyxl
 from concurrent.futures import ProcessPoolExecutor
 from playwright.sync_api import sync_playwright
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-X=json.load(open(os.path.join(R,'tests','expected.json'),encoding='utf8'))
+X=json.load(open(os.path.join(R,'tests','expected.json'),encoding='utf8')); TOT=round(X['A']+X['B'],2)
 A=os.path.join(R,'samples','عينة_الملف_الأول_أوامر_صرف_بلا_سيولة.xlsx'); B=os.path.join(R,'samples','عينة_الملف_الثاني_المطالبات_المعتمدة.xlsx'); BR=os.path.join(R,'tests','عينة_عمود_معاد_تسميته.xlsx')
-PAGES=['dash','sum','all','fa','fb','ctr','con','itm','pri','upd','qa','ra','rb','set','ver','guide']
-TMP=tempfile.mkdtemp(); fails=[]; lines=[]
-def ok(n,a,b):
-    lines.append(('نجح ' if a==b else 'فشل ')+n+('' if a==b else f': {a} != {b}'))
-    if a!=b: fails.append(n)
-def variant(name,edit):
-    wb=openpyxl.load_workbook(A); ws=wb.active; h=next(c.row for row in ws.iter_rows() for c in row if c.value=='قيمة أمر الصرف')
-    edit(ws,h); f=os.path.join(TMP,f'{os.getpid()}_{name}.xlsx'); wb.save(f); return f
-def run(url):
+PAGES=['dash','sum','all','fa','fb','ctr','con','itm','pri','upd','ra','rb','set','ver','guide']
+BANNED=['الأوزان','الوزن','درجة الأولوية','درجات','النقاط','المعايير','المعيار','التقييم','الحصة','متوسط المطالبة','متوسط المستحق','متوسط القيمة','جودة البيانات','مطابقة الإجماليات','القيمة المحسوبة','القيمة الأصلية','تنبيه','الأخطاء','مدة الانتظار','المخطط الزمني','90 يوم','الإدارة أو الجهة','مطالبات متراكمة','قيمة مرتفعة','undefined','NaN','افتراضية']
+SUM="r2(sumOf(M.recs))"
+class S:
+    """جلسة متصفح مع مساعدات"""
+    def __init__(s,pw,url):
+        s.b=pw.chromium.launch(**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {})); s.c=s.b.new_context(accept_downloads=True); s.lines=[]; s.fails=[]; s.er=[]; s.req=[]; s.url=url; s.tmp=tempfile.mkdtemp(); s.base=url.split('/index')[0]; s.open()
+    def open(s):
+        p=s.p=s.c.new_page(); p.on('pageerror',lambda e:s.er.append(str(e))); p.on('console',lambda m:s.er.append(m.text) if m.type=='error' else None); p.on('dialog',lambda d:d.accept())
+        p.on('request',lambda r:s.req.append(r.url) if not r.url.startswith(('file:','data:','blob:')) else None); p.goto(s.url)
+    def ok(s,n,a,b=True): s.lines.append(('نجح ' if a==b else 'فشل ')+n+('' if a==b else f': {a} != {b}')); a==b or s.fails.append(n)
+    def ev(s,x,*a): return s.p.evaluate(x,*a)
+    def go(s,t): s.ev(f"go('{t}')")
+    def pend(s,src,f):
+        s.go('upd'); s.p.set_input_files(f'[data-up={src}]',f); s.p.wait_for_selector('.pv')
+    def up(s,src,f): s.pend(src,f); s.p.click('[data-act=approve]')
+    def both(s): s.up('A',A); s.up('B',B)
+    def dl(s,sel):
+        with s.p.expect_download() as d: s.p.click(sel)
+        f=os.path.join(s.tmp,str(len(os.listdir(s.tmp)))+'_'+d.value.suggested_filename); d.value.save_as(f); return f
+    def setp(s,key,p,w):
+        s.p.select_option(f'[data-pri="{key}"]',p); i=s.p.locator(f'[data-why="{key}"]'); i.fill(w); i.press('Enter')
+    def end(s): s.ok('لا أخطاء في الصفحة',s.er,[]); s.ok('لا اتصال بأي خادم خارجي',s.req,[]); s.b.close(); return s.lines,s.fails
+def variant(tmp,name,src,edit):
+    wb=openpyxl.load_workbook(src); ws=wb.active; key='قيمة أمر الصرف' if src==A else 'قيمة المطالبة'; h=next(c.row for row in ws.iter_rows() for c in row if c.value and str(c.value).strip()==key)
+    col={str(c.value).strip():c.column for c in ws[h] if c.value}; edit(ws,h,col); f=os.path.join(tmp,name+'.xlsx'); wb.save(f); return f
+
+def pages(s):
+    """المحتوى والممنوعات والمؤشرات"""
+    p=s.p; s.ok('الفتح الأول بلا أي بيانات',s.ev('[M.recs.length,D.raw.A,D.raw.B,typeof demoRaw]'),[0,None,None,'undefined'])
+    for t in PAGES: s.go(t); s.ok(f'صفحة {t} قبل الرفع ليست فارغة',len(p.inner_text('#main'))>40)
+    s.go('dash'); s.ok('لا مؤشرات قبل الرفع',p.locator('.kpi').count(),0)
+    s.both(); bad=[]
+    for t in PAGES:
+        s.go(t); x=p.inner_text('body'); bad+=[(t,w) for w in BANNED if w in x]
+        s.ok(f'صفحة {t} بعد الرفع',len(p.inner_text('#main'))>100 and p.locator('h1').inner_text()!='')
+    s.ok('لا أوزان ولا درجات ولا حصة ولا متوسط ولا جودة بيانات ولا ملاحظات ملغاة',bad,[])
+    src=''.join(open(os.path.join(R,'js',f),encoding='utf8').read() for f in os.listdir(os.path.join(R,'js')))
+    s.ok('لا بقايا للتقييم في الكود',[w for w in ['score','CRIT','DEFSET','minW','LEVEL','.pts','avg','PAGES.qa','checks'] if w in src],[])
+    s.ok('القائمة 15 صفحة دون شارات',[s.ev("[...document.querySelectorAll('#nav [data-tab]')].map(b=>b.dataset.tab)"),p.locator('#nav i').count()],[PAGES,0])
+    s.ok('كل روابط الصفحات صالحة',s.ev("PAGES_=>{const bad=[];for(const t of PAGES_){go(t);document.querySelectorAll('[data-tab],[data-go],[data-act]').forEach(e=>{const d=e.dataset,g=d.go?JSON.parse(d.go):{};if(d.tab&&!PAGES[d.tab]||g.tab&&!PAGES[g.tab]||d.act&&!ACT[d.act])bad.push(t+e.outerHTML.slice(0,80))})}return bad}",PAGES),[])
+    s.ok('الأولوية غير محددة للجميع بعد الرفع',s.ev("M.recs.every(r=>r.pri==='غير محددة'&&r.why==='')"))
+    s.go('all'); s.ok('السبب الفارغ يظهر «غير محدد»',p.get_attribute('.wi','placeholder'),'غير محدد')
+    s.ok('الإجماليات تطابق حسابًا مستقلًا',[s.ev(SUM),s.ev("r2(sumOf(M.recs.filter(r=>r.src==='A')))"),s.ev("r2(sumOf(M.recs.filter(r=>r.src==='B')))")],[TOT,X['A'],X['B']])
+    s.ok('المقاولون',s.ev("Object.fromEntries(agg(M.recs,'xk').map(g=>[g.r0.contractor,r2(g.sum)]))"),X['ctr'])
+    s.ok('البنود رقمًا واسمًا',s.ev("Object.fromEntries(agg(M.recs,'ik').map(g=>[g.r0.itNo,r2(g.sum)]))"),X['it'])
+    s.ok('العقود',s.ev("Object.fromEntries(agg(M.recs,'ck').map(g=>[g.r0.conNo,g.n]))"),X['con'])
+    s.go('dash'); k=p.locator('.kpi').all_inner_texts(); s.ok('سبع بطاقات وخمسة رسوم',[len(k),p.locator('.g2 .panel').count()+1],[7,5])
+    s.ok('البطاقات من البيانات',[f'{TOT:,.2f}' in k[0],str(X['n']) in k[1],str(X['ncon']) in k[2],str(X['nctr']) in k[3],'40' in k[4],'55' in k[5]],[True]*6)
+    s.ok('كل بطاقة تعرض التفاصيل',all('عرض التفاصيل' in x for x in k))
+    foot={}
+    for t,i in [('all','all'),('ctr','ctr'),('con','con'),('itm','itm'),('sum','st')]: s.go(t); foot[t]=p.inner_text(f'[data-tw={i}] tfoot')
+    s.ok('البطاقات تطابق إجماليات الجداول',[t for t,x in foot.items() if f'{TOT:,.2f}' not in x],[])
+    for w in (1024,820,390):
+        p.set_viewport_size({'width':w,'height':900}); s.ok(f'لا تجاوز أفقي بعرض {w}',s.ev("P=>P.filter(t=>{go(t);return document.documentElement.scrollWidth>innerWidth})",PAGES),[])
+    s.go('dash'); p.click('.top [data-act=nav]'); p.click('#nav [data-tab=pri]'); s.ok('القائمة على الجهاز اللوحي',[s.ev('V.tab'),p.is_visible('.rail')],['pri',False])
+
+def priority(s):
+    """الأولوية اليدوية: الإدخال والانعكاس والحفظ والمطابقة"""
+    p=s.p; s.both(); s.go('all'); ka=s.ev("M.recs.find(r=>r.src==='A').key"); kb=s.ev("M.recs.find(r=>r.src==='B').key"); W='توجيه الإدارة'; W2='عقد تشغيلي'
+    s.setp(ka,'حرجة',W); s.setp(kb,'عالية',W2)
+    s.ok('إدخال الأولوية وسببها',s.ev(f"['{ka}','{kb}'].map(k=>[M.byKey.get(k).pri,M.byKey.get(k).why])"),[['حرجة',W],['عالية',W2]])
+    miss=[]
+    for t in ['dash','sum','all','fa','fb','ctr','con','itm','pri','ra','rb']:
+        s.go(t); x=p.inner_text('#main')+' '.join(s.ev("[...document.querySelectorAll('.wi')].map(e=>e.value)")); w=W2 if t in('fb','rb') else W
+        if w not in x or ('عالية' if t in('fb','rb') else 'حرجة') not in x: miss.append(t)
+    s.ok('الأولوية وسببها يظهران في كل الصفحات',miss,[])
+    v=s.ev(f"['{ka}','{kb}'].map(k=>M.byKey.get(k).value).reduce((a,b)=>a+b)"); s.go('dash'); k=p.locator('.kpi').nth(6).inner_text(); s.ok('بطاقة حرجة أو عالية',['مستحقان' in k,s.ev(f"r2(sumOf(M.recs.filter(isHigh)))")],[True,round(v,2)])
+    p.locator('.kpi').nth(6).click(); s.ok('رابط البطاقة يفتح المستحقين',[s.ev('V.tab'),p.locator('[data-tw=pri] tbody tr').count()],['pri',2])
+    s.ev('V.f=F0()'); s.go('pri'); s.ok('الترتيب حسب التصنيف اليدوي',s.ev("[...document.querySelectorAll('[data-pri]')].slice(0,3).map(e=>e.value)"),['حرجة','عالية','غير محددة'])
+    s.ok('أعمدة صفحة الترتيب',p.locator('[data-tw=pri] thead th').all_inner_texts().__len__(),9)
+    # نقر مباشر على قائمة أخرى بعد الكتابة دون Enter
+    s.go('all'); k3=s.ev('M.recs[4].key'); i=p.locator(f'[data-why="{k3}"]'); i.click(); p.keyboard.type('سبب مكتوب'); p.click('.btn[data-act=addClaim]'); s.ok('السبب يُحفظ بمغادرة الحقل ولا يضيع النقر',[s.ev(f"M.byKey.get('{k3}').why"),s.ev("$('#dlg').open")],['سبب مكتوب',True]); p.click('#ef [data-act=close]')
+    p.locator(f'[data-why="{k3}"]').fill(''); p.keyboard.press('Enter'); s.ok('المسح يعيد «غير محدد»',s.ev(f"[D.pri['{k3}']??null,whyT(M.byKey.get('{k3}'))]"),[None,'غير محدد'])
+    p.wait_for_timeout(400); p.reload(); s.ok('الحفظ بعد تحديث الصفحة',s.ev(f"[M.byKey.get('{ka}').pri,M.byKey.get('{ka}').why,M.recs.length]"),['حرجة',W,X['n']])
+    s.go('all'); s.p.locator(f'[data-why="{kb}"]').fill(W2+' 2'); p.close(run_before_unload=False); s.open(); p=s.p; s.ok('الحفظ بعد إغلاق النظام وفتحه',s.ev(f"[M.byKey.get('{kb}').pri,M.byKey.get('{ka}').why]"),['عالية',W])
+    s.go('all'); s.setp(kb,'عالية',W2)
+    # النموذج: حفظ وإلغاء، والأولوية وحدها ليست تعديلًا على البيانات
+    s.ev(f"editForm('{ka}')"); p.select_option('#ef [name=pri]','منخفضة'); p.click('#ef [data-act=close]'); s.ok('إلغاء النموذج لا يغير',s.ev(f"M.byKey.get('{ka}').pri"),'حرجة')
+    s.ev(f"editForm('{ka}')"); p.select_option('#ef [name=pri]','متوسطة'); p.click('#ef button[type=submit]'); s.ok('حفظ الأولوية من النموذج',s.ev(f"[M.byKey.get('{ka}').pri,Object.keys(D.edits.mod).length]"),['متوسطة',0]); s.go('all'); s.setp(ka,'حرجة',W)
+    ida,idb=s.ev(f"['{ka}','{kb}'].map(k=>M.byKey.get(k).idRaw)")
+    # نسخة أحدث: صف جديد في الأعلى، وحذف مستحق له أولوية
+    k4,id4=s.ev("(()=>{const r=M.recs.filter(r=>r.src==='A')[7];setPri(r.key,{p:'عالية',w:'سيختفي'});return [r.key,r.idRaw]})()")
+    def newer(ws,h,c):
+        idc=c['الرقم المرجعي لأمر الصرف']; row=next(r for r in range(h+1,ws.max_row+1) if str(ws.cell(r,idc).value).strip()==id4); ws.delete_rows(row); ws.insert_rows(h+1); ws.cell(h+1,idc).value='NEW-1'; ws.cell(h+1,c['الرقم المرجعي للعقد']).value='999'; ws.cell(h+1,c['المقاول المستفيد']).value='مقاول جديد'; ws.cell(h+1,c['قيمة أمر الصرف']).value=10
+    s.pend('A',variant(s.tmp,'newer',A,newer)); s.ok('المعاينة تذكر ما تعذرت مطابقته',id4 in p.inner_text('.pv')); s.ok('المعاينة لا تغير البيانات',s.ev('M.recs.length'),X['n'])
+    p.click('[data-act=approve]'); s.ok('الأولوية تنتقل للمستحق نفسه رغم تغير الصف',s.ev(f"[M.recs.filter(r=>r.src==='A'&&r.pri!=='غير محددة').map(r=>[r.idRaw,r.pri,r.why]),M.recs.find(r=>r.idRaw==='{ida}').key!=='{ka}']"),[[[ida,'حرجة',W]],True])
+    s.ok('أولوية الملف الآخر لا تتأثر',s.ev(f"M.recs.find(r=>r.idRaw==='{idb}').pri"),'عالية')
+    s.go('all'); s.setp(s.ev(f"M.recs.find(r=>r.idRaw==='{ida}').key"),'منخفضة',W); s.go('upd'); p.click('[data-undo=A]')
+    s.ok('إلغاء آخر تحديث يعيد البيانات ويُبقي أحدث أولوية',s.ev(f"[{SUM},M.byKey.get('{ka}').pri,M.byKey.get('{k4}').pri]"),[TOT,'منخفضة','عالية'])
+    # أولوية مكتوبة في الملف
+    def withp(ws,h,c):
+        n=ws.max_column; ws.cell(h,n+1).value='أولوية الصرف'; ws.cell(h,n+2).value='سبب الأولوية'; ws.cell(h,n+3).value='تاريخ الاعتماد'; ws.cell(h+2,n+1).value='متوسطة'; ws.cell(h+2,n+2).value='من الملف'; ws.cell(h+3,n+1).value='عاجل جدا'; ws.cell(h+2,n+3).value=45658
+    s.ev("D.pri={}"); s.up('A',variant(s.tmp,'withp',A,withp)); s.ok('أولوية الملف تُقرأ وغير المعتمد يبقى غير محدد',s.ev("M.recs.slice(1,3).map(r=>[r.pri,r.why])"),[['متوسطة','من الملف'],['غير محددة','']])
+    s.go('pri'); s.ok('تاريخ الاعتماد يظهر عند وجوده',['تاريخ الاعتماد' in p.inner_text('[data-tw=pri] thead'),s.ev('M.recs[1].date')],[True,'2025-01-01'])
+
+def editing(s):
+    """الإضافة والتعديل والحذف والبحث والتصفية وحالات الملفات"""
+    p=s.p; s.go('upd'); p.set_input_files('[data-up=A]',B); p.wait_for_selector('.pv'); s.ok('ملف في خانة خاطئة يُنقل لخانته',s.ev('Object.keys(V.pend)'),['B']); p.click('[data-act=cancelPend]'); s.ok('إلغاء المعاينة',s.ev('[isEmpty(),Object.keys(V.pend).length]'),[True,0])
+    s.both(); s.ok('اسم الملف والصفوف والأعمدة',all(x in p.inner_text('#main') for x in [os.path.basename(A),os.path.basename(B),'40','55','9','10']))
+    s.go('all'); q=lambda t:(p.fill('#q',t),s.ev('scoped().length'))[1]; n=q('3205'); s.ok('البحث بالرقم يساوي البحث بالاسم',[n>0,q('بند الاستشارات')],[True,n]); s.ok('التركيز يبقى في البحث',s.ev("document.activeElement.id"),'q'); p.click('[data-act=clear]')
+    s.ev(f"setPri(M.recs[2].key,{{p:'حرجة',w:'سبب مميز'}});render()"); s.ok('البحث بسبب الأولوية',q('سبب مميز'),1); p.click('[data-act=clear]')
+    for f,k,v in [('type','src',"'B'"),('pri','pri',"'حرجة'"),('ctr','xk','M.recs[0].xk'),('con','ck','M.recs[0].ck'),('itm','ik','M.recs[0].ik'),('ord','order','M.recs[0].order')]:
+        v=s.ev(v); p.select_option(f'[data-f={f}]',v); s.ok('التصفية: '+f,p.locator('[data-tw=all] tbody tr').count(),s.ev(f"v=>M.recs.filter(r=>r.{k}===v).length",v)); p.click('[data-act=clear]')
+    p.click('[data-sort="all|value"]'); v=s.ev("sortRows('all',detailCols(1),scoped()).map(r=>r.value)"); s.ok('الفرز تنازليًا',v,sorted(v,reverse=True)); s.ok('جدول معروض مفروز',float(p.locator('[data-tw=all] tbody tr').first.locator('td.n').first.inner_text().replace(',','')),v[0])
+    s.go('dash'); p.locator('.bars .bar').nth(7).click(); s.ok('الرسم يفتح الكشف مصفًى',s.ev("V.tab==='all'&&Object.values(V.f).some(Boolean)")); s.ev('V.f=F0()')
+    s.go('all'); p.click('[data-act=addClaim]'); p.click('#ef button[type=submit]'); s.ok('النموذج الناقص لا يُحفظ',p.is_visible('.err')); p.fill('#ef [name=contract]','C-1'); p.fill('#ef [name=ctrRaw]','ABC Trading'); p.fill('#ef [name=valRaw]','1,000.50'); p.select_option('#ef [name=pri]','عالية'); p.fill('#ef [name=why]','مضاف'); p.select_option('#esrc','B'); s.ok('تغيير النوع يحفظ ما كُتب',[p.input_value('#ef [name=ctrRaw]'),p.input_value('#ef [name=pri]'),p.input_value('#ef [name=why]')],['ABC Trading','عالية','مضاف']); p.click('#ef button[type=submit]')
+    s.ok('إضافة مستحق بأولويته',s.ev(f"[M.recs.length,{SUM},M.recs.at(-1).pri,M.recs.at(-1).why]"),[X['n']+1,round(TOT+1000.5,2),'عالية','مضاف']); s.ok('البحث لا يفرق بين حالة الأحرف',s.ev("scoped({q:'abc'}).length"),1)
+    s.up('B',B); s.ok('المستحق المضاف يبقى بعد رفع ملف جديد',s.ev("[M.recs.length,M.recs.at(-1).pri]"),[X['n']+1,'عالية'])
+    k=s.ev("M.recs.find(r=>r.src==='B'&&!r.added).key"); old=s.ev(f"M.byKey.get('{k}').value"); s.ev(f"editForm('{k}')"); p.fill('#ef [name=valRaw]','0.5'); p.click('#ef button[type=submit]'); s.ok('التعديل',s.ev(SUM),round(TOT+1000.5-old+.5,2))
+    s.ev(f"delRec('{k}')"); s.go('upd'); s.ok('الحذف وسجله',[s.ev('M.recs.length'),'undefined' in p.inner_text('#main'),s.ev('D.raw.B.rows.length')],[X['n'],False,55])
+    p.click(f'[data-rev="del|{k}"]'); s.ok('التراجع عن الحذف',s.ev('M.recs.length'),X['n']+1); p.click('[data-act=clearEdits]'); s.ok('إلغاء كل التعديلات يُبقي أولويات الملف',s.ev(f"[M.recs.length,{SUM},Object.keys(D.pri).length]"),[X['n'],TOT,1])
+    p.click('[data-act=clearPri]'); s.ok('مسح كل الأولويات',s.ev("M.recs.every(r=>r.pri==='غير محددة')"))
+    s.pend('B',BR); s.ok('عمود إلزامي غير معروف يوقف الاعتماد',p.is_disabled('[data-act=approve]')); p.select_option('[data-pmap="B|value"]',label='المبلغ'); p.click('[data-act=approve]'); s.ok('الإجمالي بعد ربط العمود',s.ev("r2(sumOf(M.recs.filter(r=>r.src==='B')))"),X['B'])
+    s.pend('B',BR); s.ok('الربط يُحفظ للمرة التالية',p.is_enabled('[data-act=approve]')); p.click('[data-act=cancelPend]')
+    def total(ws,h,c): n=ws.max_row+1; ws.cell(n,1).value='الإجمالي'; ws.cell(n,c['قيمة أمر الصرف']).value=X['A']
+    s.up('A',variant(s.tmp,'total',A,total)); s.ok('صف الإجمالي لا يضاعف المجموع',s.ev(f"[M.recs.length,{SUM},D.raw.A.rows.length]"),[X['n'],TOT,41])
+    def grp(ws,h,c): ws.cell(h+1,c['المقاول المستفيد']).value='المجموعة المتحدة'; ws.cell(h+1,c['الرقم المرجعي للعقد']).value=None
+    s.up('A',variant(s.tmp,'grp',A,grp)); s.ok('مقاول اسمه «المجموعة» لا يُستبعد',s.ev('M.recs.length'),X['n'])
+    def odd(ws,h,c): ws.cell(h+1,c['قيمة أمر الصرف']).value='\u200f1,234.50 ر.س\u200f'; ws.cell(h,ws.max_column+1).value='<img src=x onerror="window.PWN=1">'
+    s.up('A',variant(s.tmp,'odd',A,odd)); s.ok('قيمة برموز اتجاه خفية تُقرأ',s.ev('M.recs[0].value'),1234.5); s.go('ra'); p.wait_for_timeout(150); s.ok('عنوان عمود به وسوم يُعرض نصًا',[p.locator('#main img').count(),s.ev('window.PWN||0')],[0,0])
+
+def export(s):
+    """التصدير والنسخ الاحتياطي والمسح والانتقال من النسخة السابقة"""
+    p=s.p; s.both(); s.go('all'); k=s.ev('M.recs[0].key'); s.setp(k,'حرجة','سبب، "خاص"')
+    p.select_option('[data-f=type]','B'); f=s.dl('[data-act=expPage]'); s.ok('تصدير الصفحة يتبع التصفية',openpyxl.load_workbook(f).active.max_row-1,55); p.click('[data-act=clear]')
+    rows=list(csv.reader(open(s.dl('[data-act=csvPage]'),encoding='utf-8-sig',newline=''))); s.ok('CSV: الصفوف والأولوية والسبب',[len(rows)-1,any('حرجة' in r and 'سبب، "خاص"' in r for r in rows)],[X['n'],True])
+    names=[]
+    for t in ['dash','sum','fa','fb','ctr','con','itm','pri','ra','rb']:
+        s.go(t)
+        if t=='dash': continue
+        wb=openpyxl.load_workbook(s.dl('[data-act=expPage]')); hd=[str(c.value) for ws in wb for c in ws[1]]; names+=[t] if not any('أولوية' in h for h in hd) else []
+    s.ok('تصدير كل صفحة يضم الأولوية',names,[])
+    s.go('dash'); wb=openpyxl.load_workbook(s.dl('[data-act=expAll]')); ws=wb['تفاصيل المستحقات']; h=[c.value for c in ws[1]]; vi=h.index('قيمة المستحق (ر.س)'); s.ok('المصنف: الصفوف والإجمالي',[ws.max_row-1,round(sum(r[vi].value or 0 for r in ws.iter_rows(min_row=2)),2)],[X['n'],TOT])
+    s.ok('المصنف: الأولوية وسببها',[r[h.index('سبب الأولوية')].value for r in ws.iter_rows(min_row=2) if r[h.index('أولوية الصرف')].value=='حرجة'],['سبب، "خاص"'])
+    allt=' '.join(str(c.value) for w in wb for r in w.iter_rows() for c in r if c.value is not None); s.ok('المصنف بلا أوزان أو درجات أو حصة أو متوسط أو جودة',[w for w in BANNED if w in allt],[]); s.ok('المصنف يضم البيانات الأصلية',{'البيانات الأصلية 1','البيانات الأصلية 2'}<=set(wb.sheetnames))
+    s.go('upd'); t=openpyxl.load_workbook(s.dl('[data-tpl=A]')).active; s.ok('القالب يضم حقلي الأولوية',[c.value for c in t[1]][-2:],['أولوية الصرف','سبب الأولوية'])
+    bk=s.dl('[data-act=bak]'); p.click('[data-act=wipe]'); p.wait_for_timeout(300); s.ok('مسح البيانات المحلية',s.ev('[M.recs.length,JSON.parse(localStorage.getItem(KEY)).raw]'),[0,{'A':None,'B':None}])
+    p.set_input_files('#rst',bk); p.wait_for_timeout(400); s.ok('استيراد النسخة الاحتياطية بالأولوية',s.ev(f"[M.recs.length,{SUM},M.recs[0].pri]"),[X['n'],TOT,'حرجة'])
+    bad=os.path.join(s.tmp,'bad.json'); open(bad,'w').write('{"raw":{"A":{"head":["x"],"rows":[[1]]}},"set":{},"log":[]}'); p.set_input_files('#rst',bad); p.wait_for_timeout(200); s.ok('نسخة تالفة لا تمس البيانات',s.ev('M.recs.length'),X['n'])
+    # حفظ من النسخة السابقة ذات التقييم الآلي
+    s.ev("(()=>{clearTimeout(sv);sv=0;const o=JSON.parse(JSON.stringify(D));delete o.pri;o.set={w:{value:35},pts:{A:80,B:40},th:{crit:80},minW:50,imp:{},items:[]};for(const s of 'AB')for(const k of ['pri','why','date'])delete o.map[s][k];localStorage.setItem(KEY,JSON.stringify(o))})()"); p.reload()
+    s.ok('بيانات النسخة السابقة تُفتح بلا أوزان ولا أولوية آلية',s.ev(f"[{SUM},Object.keys(D.set),M.recs.every(r=>r.pri==='غير محددة')]"),[TOT,['items'],True])
+    s.ev("window.print=()=>window.PR=V.tab"); s.go('upd'); p.click('[data-act=printDash]'); p.wait_for_timeout(300); s.ok('طباعة اللوحة',s.ev('PR'),'dash')
+
+PARTS=[pages,priority,editing,export]
+def job(a):
+    u,i=a
     with sync_playwright() as pw:
-        b=pw.chromium.launch(**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {}))
-        pg=b.new_context(accept_downloads=True).new_page(); er=[]; req=[]
-        pg.on('pageerror',lambda e:er.append(str(e))); pg.on('console',lambda m:er.append(m.text) if m.type=='error' else None)
-        pg.on('request',lambda r:req.append(r.url) if not r.url.startswith(('file:','data:','blob:',url.split('/index')[0])) else None)
-        pg.on('dialog',lambda d:d.accept())
-        pg.goto(url); ok('الفتح الأول بلا أي بيانات وهمية',pg.evaluate("[M.recs.length,D.raw.A,D.raw.B,typeof demoRaw,document.querySelector('#demo').hidden]"),[0,None,None,'undefined',False])
-        for t in PAGES: pg.evaluate(f"go('{t}')")
-        ok('كل الصفحات تعمل قبل رفع البيانات',er,[])
-        # بيانات افتراضية محفوظة من النسخة السابقة تُستبعد وتبقى الأوزان
-        pg.evaluate("clearTimeout(sv);sv=0;localStorage.setItem(KEY,JSON.stringify({raw:{A:{head:['x'],rows:[['1']],rn:[2]},B:null},map:{},set:{...DEFSET(),w:{...DEFSET().w,value:50}},log:[],demo:true}))"); pg.reload()
-        ok('استبعاد البيانات الافتراضية المحفوظة سابقًا',pg.evaluate("[M.recs.length,D.set.w.value]"),[0,50]); pg.evaluate("ACT.defW()")
-        pg.evaluate("go('upd')"); pg.set_input_files('[data-up=A]',B); pg.wait_for_timeout(500); ok('ملف في خانة خاطئة يُنقل لخانته',pg.evaluate("!!D.raw.B&&!D.raw.A"),True)
-        pg.set_input_files('[data-up=A]',A); pg.wait_for_timeout(500)
-        for t in PAGES: pg.evaluate(f"go('{t}')")
-        ok('كل الصفحات تعمل بعد رفع البيانات',er,[])
-        pg.evaluate("go('dash')"); ok('مؤشرات اللوحة من البيانات الفعلية',pg.evaluate("[...document.querySelectorAll('#band .kc')].slice(0,4).map((e,i)=>i?+e.querySelector('b').textContent:+e.lastElementChild.textContent.replace(/,/g,''))"),[round(X['A']+X['B'],2),X['n'],X['ncon'],X['nctr']])
-        ok('عدد الرسوم في اللوحة',pg.locator('#main .panel').count(),6)
-        ok('عدد المطالبات',pg.evaluate('M.recs.length'),X['n'])
-        ok('إجمالي الملف الأول',pg.evaluate("r2(sumOf(M.recs.filter(r=>r.src==='A')))"),X['A']); ok('إجمالي الملف الثاني',pg.evaluate("r2(sumOf(M.recs.filter(r=>r.src==='B')))"),X['B'])
-        ok('عدد العقود',pg.evaluate('counts(M.recs).con'),X['ncon']); ok('عدد المقاولين',pg.evaluate('counts(M.recs).ctr'),X['nctr'])
-        ok('الإجمالي حسب المقاول',pg.evaluate("Object.fromEntries(agg(M.recs,'xk').map(g=>[g.r0.contractor,r2(g.sum)]))"),X['ctr'])
-        ok('الإجمالي حسب البند (رقمًا واسمًا)',pg.evaluate("Object.fromEntries(agg(M.recs,'ik').map(g=>[g.r0.itNo,r2(g.sum)]))"),X['it'])
-        ok('عدد المطالبات حسب العقد',pg.evaluate("Object.fromEntries(agg(M.recs,'ck').map(g=>[g.r0.conNo,g.n]))"),X['con'])
-        ok('المطابقة سليمة',pg.evaluate("M.checks.every(c=>c[1]!==null&&Math.abs(c[1]-c[2])<=0.005)"),True)
-        ok('لكل مطالبة أولوية وسبب',pg.evaluate("M.recs.every(r=>PRI.includes(r.pri)&&r.why)"),True)
-        pg.evaluate("go('all')"); pg.fill('#q','3205'); n1=pg.locator('#main tbody tr').count(); pg.fill('#q','بند الاستشارات'); ok('البحث بالرقم يساوي البحث بالاسم',pg.locator('#main tbody tr').count(),n1); pg.click('[data-act=clear]')
-        for f,k,v in [('type','src',"'B'"),('pri','pri',"'عالية'"),('ctr','xk','M.recs[0].xk'),('con','ck','M.recs[0].ck'),('itm','ik','M.recs[0].ik'),('ord','order','M.recs[0].order')]:
-            v=pg.evaluate(v); pg.select_option(f'[data-f={f}]',v); ok('التصفية: '+f,pg.locator('#main tbody tr').count(),pg.evaluate(f"(v)=>M.recs.filter(r=>r.{k}===v).length",v)); pg.click('[data-act=clear]')
-        pg.select_option('[data-f=type]','B')
-        with pg.expect_download() as d: pg.click('[data-act=expView]')
-        f=os.path.join(TMP,f'{os.getpid()}_view.xlsx'); d.value.save_as(f); ok('تصدير الكشف المعروض يتبع التصفية',openpyxl.load_workbook(f).active.max_row-1,55); pg.click('[data-act=clear]')
-        pg.evaluate("(()=>{const q=document.querySelector('#q');q.focus();q.value='3205';q.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));q.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))})()"); ok('البحث من لوحة مفاتيح الجوال',pg.evaluate('V.f.q'),'3205'); pg.click('[data-act=clear]')
-        pg.click('[data-sort="all|value"]'); v=pg.evaluate("[...document.querySelectorAll('#main tbody tr')].map(t=>+t.children[6].textContent.replace(/,/g,''))"); ok('الفرز تنازليًا',v==sorted(v,reverse=True),True)
-        pg.evaluate("go('dash')"); pg.locator('.bars .bar').nth(3).click(); ok('الرسم يفتح الكشف مصفًى',pg.evaluate("V.tab==='all'&&Object.values(V.f).some(Boolean)"),True); pg.evaluate("V.f=F0()")
-        s0=pg.evaluate('M.recs[0].score'); pg.evaluate("go('set')"); pg.fill('[data-w=value]','0'); pg.dispatch_event('[data-w=value]','change'); ok('تغيير الوزن يغير الدرجة',pg.evaluate('M.recs[0].score')!=s0,True); pg.click('[data-act=defW]'); ok('استعادة الأوزان',pg.evaluate('M.recs[0].score'),s0)
-        # التعديل والإضافة والحذف
-        tot=pg.evaluate('r2(sumOf(M.recs))'); pg.evaluate("go('all')"); pg.click('[data-act=addClaim]'); pg.fill('#ef [name=contract]','5500100'); pg.fill('#ef [name=ctrRaw]','شركة اختبار 1'); pg.fill('#ef [name=valRaw]','1,000.50'); pg.click('#ef button[type=submit]')
-        ok('الإضافة',[pg.evaluate('M.recs.length'),pg.evaluate('r2(sumOf(M.recs))')],[X['n']+1,round(tot+1000.5,2)])
-        k=pg.evaluate("M.recs.find(r=>r.src==='B'&&!r.added).key"); old=pg.evaluate(f"M.recs.find(r=>r.key==='{k}').value"); pg.evaluate(f"editForm('{k}')"); pg.fill('#ef [name=valRaw]','0.5'); pg.click('#ef button[type=submit]')
-        ok('التعديل',pg.evaluate('r2(sumOf(M.recs))'),round(tot+1000.5-old+0.5,2))
-        pg.evaluate(f"delRec('{k}')"); ok('الحذف',pg.evaluate('M.recs.length'),X['n'])
-        pg.evaluate("go('upd')"); ok('سجل المحذوف يعرض بياناته',pg.evaluate("!document.querySelector('#main').innerText.includes('undefined')&&sheetsAll().find(s=>s.name==='التعديلات اليدوية').rows.every(r=>r[2]&&r[3]&&r[4]!=='')"),True)
-        ok('البيانات الأصلية لم تتغير',pg.evaluate("D.raw.B.rows.length"),55); ok('المطابقة بعد التعديلات',pg.evaluate("M.checks.every(c=>c[1]!==null&&Math.abs(c[1]-c[2])<=0.005)"),True)
-        pg.evaluate("go('upd')"); pg.locator('[data-rev]').first.click(); ok('التراجع عن تعديل',pg.evaluate("Object.keys(D.edits.del).length+D.edits.add.length+Object.keys(D.edits.mod).length"),2)
-        pg.click('[data-act=clearEdits]'); ok('إلغاء كل التعديلات',[pg.evaluate('M.recs.length'),pg.evaluate('r2(sumOf(M.recs))')],[X['n'],tot])
-        pg.evaluate("editForm(null,'A')"); pg.fill('#ef [name=ctrRaw]','ABC Trading'); pg.fill('#ef [name=contract]','C-1'); pg.fill('#ef [name=valRaw]','5'); pg.select_option('#esrc','B'); ok('تغيير النوع يحفظ ما كُتب',pg.input_value('#ef [name=ctrRaw]'),'ABC Trading'); pg.click('#ef button[type=submit]')
-        ok('البحث لا يفرق بين حالة الأحرف',pg.evaluate("scoped({q:'abc'}).length"),1)
-        pg.evaluate("go('all',{con:'C-1'})"); pg.evaluate("ACT.clearEdits()"); ok('التصفية القديمة تزول بعد حذف قيمتها',[pg.evaluate('V.f.con'),pg.evaluate('scoped().length')],['',X['n']])
-        # حالات ملفات فعلية
-        def bidi(ws,h): c=next(c.column for c in ws[h] if c.value=='قيمة أمر الصرف'); ws.cell(h+1,c).value='\u200f1,234.50 ر.س\u200f'
-        def html(ws,h): ws.cell(h,ws.max_column+1).value='<img src=x onerror="window.PWN=1">'
-        pg.evaluate("go('upd')"); pg.set_input_files('[data-up=A]',variant('bidi',bidi)); pg.wait_for_timeout(500); ok('قيمة برموز اتجاه خفية تُقرأ',pg.evaluate('M.recs[0].value'),1234.5)
-        k=pg.evaluate('M.recs[0].key'); pg.evaluate(f"editForm('{k}')"); pg.fill('#ef [name=valRaw]','7'); pg.click('#ef button[type=submit]'); pg.click('[data-undo=A]'); ok('التراجع لا ينقل تعديلات الملف الملغى',[pg.evaluate('Object.keys(D.edits.mod).length'),pg.evaluate('r2(sumOf(M.recs))')],[0,tot])
-        pg.set_input_files('[data-up=A]',variant('html',html)); pg.wait_for_timeout(500); pg.evaluate("go('ra')"); pg.wait_for_timeout(200); ok('عنوان عمود به وسوم يُعرض نصًا',[pg.locator('#main img').count(),pg.evaluate('window.PWN||0')],[0,0]); pg.evaluate("go('upd')"); pg.click('[data-undo=A]')
-        # عمود تغير اسمه
-        pg.set_input_files('[data-up=B]',BR); pg.wait_for_timeout(500); ok('عمود غير مربوط ينقل للإعدادات',pg.evaluate('V.tab'),'set')
-        i=pg.evaluate("D.raw.B.head.indexOf('المبلغ')"); pg.select_option('[data-map="B|value"]',str(i)); ok('الإجمالي بعد إعادة الربط',pg.evaluate("r2(sumOf(M.recs.filter(r=>r.src==='B')))"),X['B'])
-        pg.evaluate("go('upd')"); pg.click('[data-undo=B]'); ok('التراجع عن التحديث',pg.evaluate('D.raw.B.file'),os.path.basename(B))
-        pg.wait_for_timeout(500); pg.reload(); ok('الحفظ المحلي بعد إعادة الفتح',pg.evaluate('[M.recs.length,r2(sumOf(M.recs))]'),[X['n'],tot])
-        pg.evaluate("go('upd')")
-        with pg.expect_download() as d: pg.click('[data-act=expAll]')
-        f=os.path.join(TMP,f'{os.getpid()}_out.xlsx'); d.value.save_as(f); wb=openpyxl.load_workbook(f); ws=wb['الكشف الموحد']
-        ok('التصدير: عدد الصفوف',ws.max_row-1,X['n']); ok('التصدير: الإجمالي',round(sum(r[7].value or 0 for r in ws.iter_rows(min_row=2)),2),round(X['A']+X['B'],2)); ok('التصدير يضم البيانات الأصلية',{'البيانات الأصلية 1','البيانات الأصلية 2'}<=set(wb.sheetnames),True)
-        
-        with pg.expect_download() as d: pg.click('[data-act=bak]')
-        bk=os.path.join(TMP,f'{os.getpid()}_bak.json'); d.value.save_as(bk)
-        pg.click('[data-act=wipe]'); pg.wait_for_timeout(500); ok('مسح البيانات من الجهاز',pg.evaluate('[M.recs.length,JSON.parse(localStorage.getItem(KEY)).raw]'),[0,{'A':None,'B':None}])
-        pg.set_input_files('#rst',bk); pg.wait_for_timeout(400); ok('استعادة النسخة الاحتياطية',pg.evaluate('[M.recs.length,r2(sumOf(M.recs))]'),[X['n'],tot])
-        bad=os.path.join(TMP,f'{os.getpid()}_bad.json'); open(bad,'w').write('{"raw":{"A":{"head":["x"],"rows":[[1]]}},"set":{"w":{}},"log":[]}'); pg.set_input_files('#rst',bad); pg.wait_for_timeout(300); ok('نسخة تالفة لا تمس البيانات',pg.evaluate('M.recs.length'),X['n'])
-        ok('لا أخطاء في الصفحة',er,[]); ok('لا اتصال بأي خادم خارجي',req,[])
-        b.close()
-def job(u): lines.append('\n== '+u.split('/')[-1]); run(u); return lines,fails
+        s=S(pw,u)
+        try: PARTS[i](s)
+        except Exception as e: s.lines.append(f'فشل توقف الجزء {PARTS[i].__name__}: {str(e)[:600]}'); s.fails.append(PARTS[i].__name__)
+        l,f=s.end(); return ['\n== '+u.split('/')[-1]+': '+PARTS[i].__doc__.strip()]+l,f
 if __name__=='__main__':
-    U=[u for u in [f'file://{R}/index.html',f'file://{R}/dist/المستحقات_المالية_الإصدار_1.0.html'] if os.path.exists(u[7:])]
-    with ProcessPoolExecutor(2,max_tasks_per_child=1) as ex: res=list(ex.map(job,U))
-    for l,f in res: print('\n'.join(l)); fails+=f
-    print('\nالنتيجة:', 'كل الاختبارات نجحت' if not fails else f'فشل {len(fails)}: {fails}'); sys.exit(1 if fails else 0)
+    U=[u for u in [f'file://{R}/index.html',f'file://{R}/dist/المستحقات_المالية_الإصدار_1.0.html'] if os.path.exists(u[7:])]; fails=[]; n=0
+    with ProcessPoolExecutor(4) as ex:
+        for l,f in ex.map(job,[(u,i) for u in U for i in range(len(PARTS))]): print('\n'.join(l)); fails+=f; n+=sum(x.startswith('نجح') for x in l)
+    print(f'\nالنتيجة: نجح {n}،','كل الاختبارات نجحت' if not fails else f'فشل {len(fails)}: {fails}'); sys.exit(1 if fails else 0)

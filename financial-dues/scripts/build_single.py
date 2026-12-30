@@ -13,7 +13,7 @@ css=inline_urls(rd('css/fonts.css'))+inline_urls(rd('css/style.css'))
 html=re.sub(r'<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/style.css">',lambda m:'<style>'+css+'</style>',html)
 def js(m):
     s=rd('js/'+m.group(1))
-    for k in ('logo.png','pattern-white.png','pattern-color.png'): s=s.replace("'assets/"+k+"'","'"+data('assets/'+k,'image/png')+"'")
+    for k in ('logo.png',): s=s.replace("'assets/"+k+"'","'"+data('assets/'+k,'image/png')+"'")
     assert '</script' not in s
     return '<script>'+s+'</script>'
 html=re.sub(r'<script src="js/([^"]+)"></script>',js,html)
