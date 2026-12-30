@@ -24,8 +24,17 @@ const none=t=>`<p class="muted">${t}</p>`;
 const panel=(t,b,sub='',c='')=>`<section class="panel ${c}"><header><h2>${t}</h2>${sub?`<p>${sub}</p>`:''}</header>${b}</section>`;
 const cell=(n,l,s,cls,go)=>{ const t=go?'button':'div'; return `<${t} class="kc ${cls||''}" ${go?`data-go="${J(go)}"`:''}><b>${n}</b><span>${l}</span><small>${s||'&nbsp;'}</small></${t}>`; };
 const strip=a=>`<div class="strip" style="--n:${a.length}">${a.join('')}</div>`;
-const plural=(n,w)=>{ const [one,two,few,many]=w; return n===1?one:n===2?two:n%100>=3&&n%100<=10?`${fmtN(n)} ${few}`:`${fmtN(n)} ${many}`; };
-const CL=['مستحق واحد','مستحقان','مستحقات','مستحقًا'], CN=['عقد واحد','عقدان','عقود','عقدًا'], CT=['مقاول واحد','مقاولان','مقاولين','مقاولًا'], CI=['بند واحد','بندان','بنود','بندًا'], CR=['صف واحد','صفان','صفوف','صفًا'], CO=['عمود واحد','عمودان','أعمدة','عمودًا'];
+/* تمييز العدد: 3 إلى 10 جمع، و11 إلى 99 منصوب، و100 ومضاعفاتها مفرد */
+const bare=w=>w[3].replace(/اً$/,''), noun=(n,w)=>{ const r=n%100; return r>=3&&r<=10?w[2]:r>=11?w[3]:bare(w); };
+const plural=(n,w)=>n===1?w[0]:n===2?w[1]:`${fmtN(n)} ${noun(n,w)}`;
+const CL=['مستحق واحد','مستحقان','مستحقات','مستحقاً'], CN=['عقد واحد','عقدان','عقود','عقداً'], CT=['مقاول واحد','مقاولان','مقاولين','مقاولاً'], CI=['بند واحد','بندان','بنود','بنداً'], CR=['صف واحد','صفان','صفوف','صفاً'], CO=['عمود واحد','عمودان','أعمدة','عموداً'];
+/* أرقام البطاقات: الطول يحدد أكبر حجم يتسع له عرض البطاقة، فلا يُقص رقم. والنسبة معزولة الاتجاه حتى لا تنعكس علامتها */
+const pctT=(a,b)=>`<bdi dir="ltr">${pc(a,b)}%</bdi>`;
+const lenOf=n=>{ const s=String(n), p=(s.match(/[.,]/g)||[]).length; return s.length-p*.5; };
+const big=(n,u)=>`<i class="nm" style="--len:${lenOf(n)}"><bdi>${n}</bdi></i> <small class="u">${u}</small>`;
+const bigV=v=>Math.abs(v)>=1e6?big((v/1e6).toLocaleString('en-US',{maximumFractionDigits:2}),'مليون ر.س'):big(fmtN(Math.round(v)),'ر.س');
+const bigN=(n,w)=>big(fmtN(n),noun(n,w));
+const det=(t,len=10)=>`<i class="dt" style="--len:${len}">${t}</i>`;
 const whyT=r=>r.why||NOWHY, isHigh=r=>r.pri==='حرجة'||r.pri==='عالية', byPri=(a,b)=>PRI.indexOf(a.pri)-PRI.indexOf(b.pri);
 const sumOf=rs=>rs.reduce((s,r)=>s+(r.value??0),0);
 function counts(rs){ const u=k=>new Set(rs.filter(r=>r[k]!=='∅').map(r=>r[k])).size; return {n:rs.length,v:sumOf(rs),con:u('ck'),ctr:u('xk'),it:u('ik')}; }
@@ -110,10 +119,10 @@ function fileAnalysis(src){ const R=D.raw[src]; if(!R) return {eye:FILEN[src],h1
   return {eye:`${SRCN[src]}: ${FILEN[src]}`,h1:src==='A'?`${plural(k.n,CL)} بأوامر صرف معتمدة بلا سيولة، بقيمة ${fmtM(k.v)} ريال`:`${plural(k.n,CL)} معتمدة لم يصدر لها أمر صرف، بقيمة ${fmtM(k.v)} ريال`,body}; }
 const PAGES={
 dash(){ const rs=scoped(), k=counts(rs), a=rs.filter(r=>r.src==='A'), b=rs.filter(r=>r.src==='B'), h=rs.filter(isHigh);
-  const top=(key,lab,n)=>agg(rs,key).sort((x,y)=>y.sum-x.sum).slice(0,n), sub=x=>plural(x.length,CL)+(k.v>0?` · ${pc(sumOf(x),k.v)}%`:'');
+  const top=(key,lab,n)=>agg(rs,key).sort((x,y)=>y.sum-x.sum).slice(0,n), sub=x=>det(plural(x.length,CL)+(k.v>0?` · ${pctT(sumOf(x),k.v)}`:''));
   return {eye:FULL.dash,big:1,h1:`${fmtM(k.v)} ريال في ${plural(k.n,CL)}، منها ${fmtM(sumOf(h))} ريال بأولوية حرجة أو عالية`,
-   top:strip([cell(bigM(k.v),'إجمالي قيمة المستحقات (ر.س)',fmtS(k.v),'c-g',{tab:'all'}),cell(fmtN(k.n),'إجمالي عدد المستحقات','','c-g',{tab:'all'}),cell(fmtN(k.con),'عدد العقود','','c-g',{tab:'con'}),cell(fmtN(k.ctr),'عدد المقاولين','','c-g',{tab:'ctr'}),
-     cell(bigM(sumOf(a)),'أوامر صرف بلا سيولة (ر.س)',sub(a),'c-A',{f:{type:'A'}}),cell(bigM(sumOf(b)),'معتمدة بلا أوامر صرف (ر.س)',sub(b),'c-B',{f:{type:'B'}}),cell(bigM(sumOf(h)),'ذات أولوية حرجة أو عالية (ر.س)',sub(h),'c-p1',{tab:'pri',f:{pri:'high'}})]),
+   top:strip([cell(bigV(k.v),'إجمالي قيمة المستحقات (ر.س)',det(`<bdi>${fmtS(k.v)}</bdi> ر.س`,lenOf(fmtS(k.v))),'c-g',{tab:'all'}),cell(bigN(k.n,CL),'إجمالي عدد المستحقات','','c-g',{tab:'all'}),cell(bigN(k.con,CN),'عدد العقود','','c-g',{tab:'con'}),cell(bigN(k.ctr,CT),'عدد المقاولين','','c-g',{tab:'ctr'}),
+     cell(bigV(sumOf(a)),'أوامر صرف بلا سيولة (ر.س)',sub(a),'c-A',{f:{type:'A'}}),cell(bigV(sumOf(b)),'مستحقات معتمدة بلا أوامر صرف (ر.س)',sub(b),'c-B',{f:{type:'B'}}),cell(bigV(sumOf(h)),'ذات أولوية حرجة أو عالية (ر.س)',sub(h),'c-p1',{tab:'pri',f:{pri:'high'}})]),
    body:filters()+`<div class="g g11">${panel('قيمة المستحقات حسب نوع المستحق',typeSplit(rs))}${panel('توزيع المستحقات حسب أولوية الصرف',priBars(rs))}</div>
    <div class="g g11">${panel('قيمة المستحقات حسب المقاول',legendT()+hbars(top('xk','contractor',10).map(x=>({l:x.r0.contractor,v:x.sum,t:fmtM(x.sum),seg:[[x.A,'tA'],[x.B,'tB']],tip:`${x.r0.contractor}: ${fmtS(x.sum)} ر.س في ${plural(x.n,CL)}`,go:{f:{ctr:x.k}}}))),'أعلى 10 مقاولين بالريال.')}${panel('عدد المستحقات حسب البند المالي',hbars(agg(rs,'ik').sort((x,y)=>y.n-x.n).slice(0,10).map(x=>({l:x.r0.itLabel,v:x.n,t:fmtN(x.n),c:'nv',tip:`${x.r0.itLabel}: ${plural(x.n,CL)} بقيمة ${fmtS(x.sum)} ر.س`,go:{f:{itm:x.k}}})),220),'أعلى 10 بنود بالعدد.')}</div>
    <div class="g g11">${panel('أعلى 10 عقود من حيث قيمة المستحقات',hbars(top('ck','conNo',10).map(x=>({l:`${x.r0.conNo} ${x.r0.conName}`,v:x.sum,t:fmtM(x.sum),seg:[[x.A,'tA'],[x.B,'tB']],tip:`${x.r0.conName}، ${x.r0.contractor}: ${fmtS(x.sum)} ر.س`,go:{f:{con:x.k}}})),220))}${panel('محددة يدويًا حرجة أو عالية',highList('hd',rs,1),'الأولوية وسببها كما حددهما المستخدم.')}</div>`}; },

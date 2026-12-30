@@ -46,7 +46,7 @@ def pages(s):
     p=s.p; s.ok('الفتح الأول بلا أي بيانات',s.ev('[M.recs.length,D.raw.A,D.raw.B,typeof demoRaw]'),[0,None,None,'undefined'])
     for t in PAGES: s.go(t); s.ok(f'صفحة {t} قبل الرفع ليست فارغة',len(p.inner_text('#main'))>15)
     s.ok('ملفات التصميم لم تتغير',[l.split()[1] for l in open(os.path.join(R,'tests','design.sha256')) if hashlib.sha256(open(os.path.join(R,l.split()[1]),'rb').read()).hexdigest()!=l.split()[0]],[])
-    look(s,p,'التصميم دون بيانات'); s.ok('حالة عدم وجود بيانات',[p.inner_text('h1'),p.locator('#band .kc b').all_inner_texts(),p.is_visible('#demo'),p.inner_text('#demo')],['لم تُرفع بيانات بعد',['0']*7,True,'لم تُرفع بيانات بعد. ارفعوا ملفيكم من صفحة «تحديث البيانات».'])
+    look(s,p,'التصميم دون بيانات'); s.ok('حالة عدم وجود بيانات',[p.inner_text('h1'),p.locator('#band .nm').all_inner_texts(),p.is_visible('#demo'),p.inner_text('#demo')],['لم تُرفع بيانات بعد',['0']*7,True,'لم تُرفع بيانات بعد. ارفعوا ملفيكم من صفحة «تحديث البيانات».'])
     s.both(); bad=[]; look(s,p,'التصميم بعد رفع البيانات')
     for t in PAGES:
         s.go(t); x=p.inner_text('body'); bad+=[(t,w) for w in BANNED if w in x]
@@ -65,6 +65,16 @@ def pages(s):
     s.go('dash'); k=p.locator('#band .kc').all_inner_texts(); s.ok('سبع بطاقات وستة مربعات',[len(k),p.locator('#main .panel').count()],[7,6])
     s.ok('البطاقات من البيانات',[f'{TOT:,.2f}' in k[0],str(X['n']) in k[1],str(X['ncon']) in k[2],str(X['nctr']) in k[3],'40' in k[4],'55' in k[5]],[True]*6)
     s.ok('كل بطاقة تفتح التفاصيل',p.locator('#band button.kc[data-go]').count(),7)
+    s.ok('تسميات البطاقات',p.locator('#band .kc>span').all_inner_texts(),['إجمالي قيمة المستحقات (ر.س)','إجمالي عدد المستحقات','عدد العقود','عدد المقاولين','أوامر صرف بلا سيولة (ر.س)','مستحقات معتمدة بلا أوامر صرف (ر.س)','ذات أولوية حرجة أو عالية (ر.س)'])
+    s.ok('صيغة الأرقام والنسب',[k[4].split('\n')[-1],s.ev("[1,2,3,11,57,86,100,152,211].map(n=>plural(n,CL))")],['40 مستحقاً · 38.1%',['مستحق واحد','مستحقان','3 مستحقات','11 مستحقاً','57 مستحقاً','86 مستحقاً','100 مستحق','152 مستحقاً','211 مستحقاً']])
+    READ="""()=>{const bad=[];for(const c of document.querySelectorAll('#band .kc')){const r=c.getBoundingClientRect();let prev=-1e9;for(const e of c.querySelectorAll('.nm,.u,:scope>span,.dt')){const g=document.createRange();g.selectNodeContents(e);const q=[...g.getClientRects()],x=Math.min(...q.map(a=>a.left)),y=Math.max(...q.map(a=>a.right)),t=Math.min(...q.map(a=>a.top)),b=Math.max(...q.map(a=>a.bottom));if(x<r.left+4||y>r.right-4||b>r.bottom||t<prev-6||parseFloat(getComputedStyle(e).fontSize)<(e.className==='dt'?11:15))bad.push([innerWidth,e.className,e.textContent,Math.round(x-r.left),Math.round(r.right-y),Math.round(t-prev)]);prev=b}
+      for(const b of c.querySelectorAll('.dt bdi[dir=ltr]')){const n=b.firstChild,g=document.createRange(),z=n.length;g.setStart(n,z-1);g.setEnd(n,z);const p=g.getBoundingClientRect().left;g.setStart(n,0);g.setEnd(n,1);if(p<=g.getBoundingClientRect().left)bad.push(['نسبة منعكسة',b.textContent])}}
+      for(const e of document.querySelectorAll('#band h1,#band .eb>span,#band .meta i'))if(e.scrollWidth>e.clientWidth+1)bad.push([innerWidth,e.textContent]);return bad}"""
+    # القيم الكبيرة تُختبر أيضًا: مئات الملايين وآلاف الملايين
+    for f in (1,4.4768,125):
+        s.ev(f"M.recs.forEach(r=>{{r.v0=r.v0??r.value;r.value=r.v0*{f}}});go('dash')")
+        for w in (1920,1440,1280,1180,1024,820,600,390,340): p.set_viewport_size({'width':w,'height':900}); s.ok(f'نصوص البطاقات بعرض {w} ومعامل {f}: لا قص ولا تداخل ولا انعكاس',p.evaluate(READ),[])
+    s.ev("recompute();go('dash')"); p.set_viewport_size({'width':1280,'height':720})
     foot={}
     for t,i in [('all','all'),('ctr','ctr'),('con','con'),('itm','itm'),('sum','st')]: s.go(t); foot[t]=p.inner_text(f'[data-tw={i}] tfoot')
     s.ok('البطاقات تطابق إجماليات الجداول',[t for t,x in foot.items() if f'{TOT:,.2f}' not in x],[])
