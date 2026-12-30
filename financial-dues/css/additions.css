@@ -1,0 +1,8 @@
+/* عناصر الوظائف المضافة فقط، بألوان style.css وقياساته. ملف style.css هو مرجع التصميم الثابت ولا يُعدَّل */
+.po{display:none}.chips{display:inline-flex;flex-wrap:wrap;gap:4px}
+td select.ps{font-weight:600;font-size:13.5px;min-width:112px}.ps.p1{background:#F6D3D3;color:#8A1515}.ps.p2{background:#F8DCCB;color:#8A360B}.ps.p3{background:#FBEFC4;color:#6B5300}.ps.p4{background:#CDE4DB;color:#03573A}.ps.p5{background:#E3E6EA;color:#4F5B6E}
+td input.wi{width:100%;min-width:190px;border:1px solid #8893A3;border-radius:4px;padding:5px 8px;background:#fff}
+#dlg .facts{grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0}#dlg .facts .full{grid-column:1/-1}#dlg .facts dd{overflow-wrap:anywhere}#dlg .flag{margin-bottom:14px}#dlg .tools{margin-bottom:0}
+.pvw{margin-bottom:18px}.pvw .tw{margin-top:10px;max-height:320px}.pvw td{white-space:nowrap}.pvw .flag,.pvw .plain{margin-top:10px}.btn:disabled{opacity:.5}.copies{margin-top:10px}.copies summary{cursor:pointer;color:var(--g);font-weight:600}
+@media(max-width:860px){#dlg .facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{main .panel .tw table:not(.heat){min-width:0}.ps,.wi,th .sh,.np{display:none!important}.po{display:inline}.wide{max-height:none;overflow:visible}.wide table{min-width:0;font-size:9.5px}.wide th,.wide td{padding:4px 5px}}

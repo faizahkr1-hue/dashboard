@@ -9,11 +9,11 @@ MIME={'.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2'}
 def inline_urls(css):
     return re.sub(r'url\("\.\./(assets/[^"]+)"\)',lambda m:f'url("{data(m.group(1),MIME[os.path.splitext(m.group(1))[1]])}")',css)
 html=rd('index.html')
-css=inline_urls(rd('css/fonts.css'))+inline_urls(rd('css/style.css'))
-html=re.sub(r'<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/style.css">',lambda m:'<style data-app>'+css+'</style>',html)
+css=inline_urls(rd('css/fonts.css'))+inline_urls(rd('css/style.css'))+rd('css/additions.css')
+html=re.sub(r'<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/additions.css">',lambda m:'<style data-app>'+css+'</style>',html)
 def js(m):
     s=rd('js/'+m.group(1))
-    for k in ('logo.png',): s=s.replace("'assets/"+k+"'","'"+data('assets/'+k,'image/png')+"'")
+    for k in ('logo.png','pattern-white.png','pattern-color.png'): s=s.replace("'assets/"+k+"'","'"+data('assets/'+k,'image/png')+"'")
     assert '</script' not in s
     return '<script data-app>'+s+'</script>'
 html=re.sub(r'<script src="js/([^"]+)"></script>',js,html)

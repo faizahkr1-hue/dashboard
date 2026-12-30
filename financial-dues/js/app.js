@@ -1,8 +1,8 @@
 'use strict';
 /* ===== التشغيل ===== */
 const SHELL=takeShell(); /* هنا تكون كل ملفات النظام محمّلة ولم يُرسم شيء بعد */
-const NAV=[['التحليل',[['dash','لوحة المعلومات التنفيذية','<rect x="4" y="4" width="7" height="9"/><rect x="13" y="4" width="7" height="5"/><rect x="13" y="11" width="7" height="9"/><rect x="4" y="15" width="7" height="5"/>'],['sum','الملخص الموحد للمستحقات','<path d="M4 6h16M4 12h16M4 18h10"/>'],['all','تفاصيل المستحقات الموحدة','<rect x="4" y="4" width="16" height="16"/><path d="M4 10h16M10 10v10"/>'],['fa','أوامر صرف بلا سيولة','<path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6"/>'],['fb','مستحقات معتمدة بلا أوامر صرف','<path d="M6 3h9l3 3v15H6zM9 13l6 0"/>'],['ctr','تحليل المقاولين','<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'],['con','تحليل العقود','<path d="M7 3h10v18H7zM10 8h4M10 12h4M10 16h2"/>'],['itm','تحليل البنود المالية','<path d="M4 7h16M4 12h16M4 17h16M8 4v16"/>'],['pri','ترتيب المستحقات حسب أولوية الصرف','<path d="M6 20V10M12 20V4M18 20v-7"/>']]],
- ['البيانات',[['upd','تحديث بيانات المستحقات','<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'],['ra','البيانات الأصلية للملف الأول','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'],['rb','البيانات الأصلية للملف الثاني','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>']]],
+const NAV=[['التحليل',[['dash','لوحة المعلومات التنفيذية','<rect x="4" y="4" width="7" height="9"/><rect x="13" y="4" width="7" height="5"/><rect x="13" y="11" width="7" height="9"/><rect x="4" y="15" width="7" height="5"/>'],['sum','الملخص الموحد','<path d="M4 6h16M4 12h16M4 18h10"/>'],['all','تفاصيل المستحقات الموحدة','<rect x="4" y="4" width="16" height="16"/><path d="M4 10h16M10 10v10"/>'],['fa','أوامر صرف بلا سيولة','<path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6"/>'],['fb','مستحقات بدون أوامر صرف','<path d="M6 3h9l3 3v15H6zM9 13l6 0"/>'],['ctr','تحليل المقاولين','<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'],['con','تحليل العقود','<path d="M7 3h10v18H7zM10 8h4M10 12h4M10 16h2"/>'],['itm','تحليل البنود المالية','<path d="M4 7h16M4 12h16M4 17h16M8 4v16"/>'],['pri','ترتيب أولوية الصرف','<path d="M6 20V10M12 20V4M18 20v-7"/>']]],
+ ['البيانات',[['upd','تحديث البيانات','<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'],['ra','البيانات الأصلية للملف الأول','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'],['rb','البيانات الأصلية للملف الثاني','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>']]],
  ['الإدارة',[['set','الإعدادات','<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'],['ver','سجل الإصدارات','<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'],['guide','دليل الاستخدام','<path d="M12 6c-2-1.5-5-2-8-1.5V18c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v13.5"/>']]]];
 const TITLE=Object.fromEntries(NAV.flatMap(g=>g[1]).map(x=>[x[0],x[1]]));
 const noEdits=()=>({add:[],mod:{},del:{},seq:0});
@@ -24,10 +24,10 @@ function recompute(){ for(const s of ['A','B']) if(D.raw[s]&&!D.map[s]) D.map[s]
 const focusRef=e=>!e||e===document.body?null:e.id?'#'+CSS.escape(e.id):['pri','why','f','w','map','sort'].filter(k=>e.dataset&&e.dataset[k]!==undefined).map(k=>`[data-${k}="${CSS.escape(e.dataset[k])}"]`)[0];
 let shown='';
 function render(){ pruneF(); dirty=false; const same=shown===V.tab, act=same?focusRef(document.activeElement):null, sc=same?[...document.querySelectorAll('[data-tw]')].map(e=>[e.dataset.tw,e.scrollLeft,e.scrollTop]):[], y=scrollY;
-  T=[]; const P=isEmpty()&&NEEDS.includes(V.tab)?{h1:V.tab==='dash'?'لوحة المعلومات التنفيذية للمستحقات المالية':TITLE[V.tab],meta:V.tab==='dash',body:emptyBody('لم تُرفع بيانات بعد')}:PAGES[V.tab]();
+  T=[]; const P=isEmpty()&&NEEDS.includes(V.tab)?emptyPage(V.tab):PAGES[V.tab]();
   $('#nav').innerHTML=NAV.map(([g,a])=>`<p class="ng">${g}</p>`+a.map(([k,l,ic])=>`<button data-tab="${k}" ${V.tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join('')).join('');
-  $('#band').innerHTML=`<div><h1>${P.h1}</h1>${P.sub?`<p>${P.sub}</p>`:''}${P.meta?`<ul class="meta"><li>الإصدار <b>${VER}</b></li><li>تاريخ الإصدار <b>${fmtD(VDATE)}</b></li><li>آخر تحديث للبيانات <b>${fmtDT(D.updated)}</b></li><li>حالة البيانات <b>${dataState()}</b></li>${SHARE?`<li>نسخة مشاركة رقم <b>${fmtN(+SHARE.rev||1)}</b></li>`:''}</ul>`:''}</div>${P.tools?`<div class="tools">${P.tools}</div>`:''}<p class="pstamp">${APP}، الإصدار ${VER}. آخر تحديث للبيانات: ${fmtDT(D.updated)}</p>`;
-  $('#main').innerHTML=P.body; document.title=TITLE[V.tab]+' | '+APP; document.body.classList.remove('nav'); shown=V.tab;
+  $('#band').innerHTML=`${P.big?`<img class="pt0" src="${IMG.white}" alt="">`:''}<div class="eb"><span>${P.eye}</span><span class="meta"><i>الإصدار ${VER}</i><i>تاريخ الإصدار ${fmtD(VDATE)}</i><i>${isEmpty()?'لم تُرفع بيانات بعد':`آخر تحديث للبيانات ${fmtDT(D.updated)}`}</i></span></div><div class="ti"><div><h1 class="${P.big?'big':''}">${P.h1}</h1></div>${P.sub?`<p>${P.sub}</p>`:''}</div>${P.top||''}`;
+  $('#main').innerHTML=P.body; $('#demo').hidden=!isEmpty(); document.title=TITLE[V.tab]+' | '+APP; shown=V.tab;
   sc.forEach(([id,l,t])=>{ const e=document.querySelector(`[data-tw="${id}"]`); if(e){ e.scrollLeft=l; e.scrollTop=t; } });
   if(same){ scrollTo(0,y); if(act) document.querySelector(act)?.focus({preventScroll:true}); } save(); }
 function go(tab,f){ if(f) V.f={...F0(),...f}; V.tab=tab; V.more={}; render(); scrollTo(0,0); try{ history.pushState({tab,f:V.f},''); }catch{} }
@@ -74,20 +74,19 @@ function undo(s){ const p=D.prev[s], ne=nEdits(s); if(!p) return; if(!confirm(`�
 /* ===== الأحداث ===== */
 const pageName=()=>TITLE[V.tab].replace(/\s+/g,'_')+'_'+stamp();
 const doPrint=()=>setTimeout(()=>print(),150);
-const ACT={ clear(){V.f=F0();render();}, close(){$('#dlg').close();}, nav(){document.body.classList.toggle('nav');}, addClaim(){ if(noData()) return; editForm(null,D.raw.A?'A':'B'); },
+const ACT={ clear(){V.f=F0();render();}, close(){$('#dlg').close();}, addClaim(){ if(noData()) return; editForm(null,D.raw.A?'A':'B'); },
   approve, cancelPend(){ V.pend={}; render(); toast('أُلغيت المعاينة ولم تتغير البيانات'); },
   clearEdits(){ if(!confirm('إلغاء كل الإضافات والتعديلات والحذف اليدوي والعودة إلى البيانات كما وردت في الملفات؟ لا تتأثر أولويات المستحقات الموجودة في الملفات.')) return; D.edits.add.forEach(a=>delete D.pri[a.key]); D.edits={...noEdits(),seq:D.edits.seq}; D.log.unshift({t:new Date().toISOString(),src:'',a:'إلغاء كل التعديلات اليدوية',f:'',n:0,v:''}); recompute(); render(); toast('أُلغيت التعديلات'); },
   clearPri(){ if(!confirm('مسح كل الأولويات وأسبابها التي حُددت يدويًا في هذا النظام؟ لا يمكن التراجع عن هذه الخطوة.')) return; D.pri={}; D.log.unshift({t:new Date().toISOString(),src:'',a:'مسح كل الأولويات اليدوية',f:'',n:0,v:''}); recompute(); render(); toast('مُسحت الأولويات اليدوية'); },
-  print(){ if(!noData()) doPrint(); }, printDash(){ if(noData()) return; go('dash'); doPrint(); },
+  saveNow, printDash(){ if(noData()) return; go('dash'); doPrint(); },
   expPage(){ if(noData()) return; dl(writeXlsx(uniqNames(T.map(t=>sheet(t.name,t.cols,t.rows)))),pageName()+'.xlsx'); },
-  csvPage(){ if(noData()||!T.length) return; dl(csv(sheet(T[0].name,T[0].cols,T[0].rows)),pageName()+'.csv'); },
   csvAll(){ if(noData()) return; dl(csv(sheet('x',detailCols(1),M.recs)),`تفاصيل_المستحقات_${stamp()}.csv`); },
   expAll(){ if(noData()) return; dl(writeXlsx(sheetsAll()),`المستحقات_المالية_${VER}_${stamp()}.xlsx`); },
   bak(){ if(noData()) return; const n=`نسخة_المستحقات_المالية_${stamp()}`; dl(new Blob([JSON.stringify(payload(n,+D.rev||0))],{type:'application/json'}),n+'.json'); },
   doImport, undoImport,
   wipe(){ if(SHARE){ if(!confirm('تُلغى تعديلات هذا الجهاز وتعود النسخة إلى محتواها عند تصديرها. البيانات تبقى داخل الملف نفسه، ولإزالتها نهائيًا احذفوا الملف. هل تريدون المتابعة؟')) return; try{localStorage.removeItem(KEY);}catch{} last=null; V.f=F0(); V.pend={}; V.before=null; loadShare(); go('upd'); return toast('عادت النسخة إلى محتواها الأصلي'); } if(!confirm('ستُمسح البيانات المرفوعة والأولويات والتعديلات والإعدادات من هذا الجهاز. لن تتأثر ملفاتكم الأصلية. هل تريدون المتابعة؟')) return; try{localStorage.removeItem(KEY);}catch{} last=null; D=fresh(); V.f=F0(); V.pend={}; V.before=null; recompute(); go('upd'); toast('مُسحت البيانات من هذا الجهاز'); },
   dict(){ D.set.items=$('#dict').value.split('\n').map(l=>l.split(/[|،,]/)).filter(p=>p.length>=2&&clean(p[0])&&clean(p.slice(1).join(' '))).map(p=>({no:clean(p[0]),name:clean(p.slice(1).join(' '))})); recompute(); render(); toast(`حُفظ القاموس: ${plural(D.set.items.length,CI)}`); } };
-document.addEventListener('click',e=>{ const t=e.target.closest('[data-tab],[data-act],[data-go],[data-sort],[data-more],[data-tpl],[data-undo],[data-remap],[data-ed],[data-del],[data-rev],[data-ask],[data-share],[data-rmcopy]'); if(!t){ if(document.body.classList.contains('nav')&&!e.target.closest('.rail')) document.body.classList.remove('nav'); return; } const d=t.dataset;
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-tab],[data-act],[data-go],[data-sort],[data-more],[data-tpl],[data-undo],[data-remap],[data-ed],[data-del],[data-rev],[data-ask],[data-share],[data-rmcopy]'); if(!t) return; const d=t.dataset;
   if(d.tab){ if($('#dlg').open) $('#dlg').close(); go(d.tab); } else if(d.act) ACT[d.act]();
   else if(d.go){ const g=JSON.parse(d.go); if(g.f) go(g.tab||'all',{...V.f,...g.f}); else if(g.tab) go(g.tab); }
   else if(d.sort){ const [id,k]=d.sort.split('|'), s=V.sort[id]; V.sort[id]={k,d:s&&s.k===k?-s.d:(d.num!==undefined?-1:1)}; render(); }
@@ -107,7 +106,6 @@ const onInput=e=>{ const t=e.target; if(t.dataset?.why!==undefined&&t.tagName===
   if(t.id==='q'){ if(e.isComposing) return; V.f.q=t.value; const c=t.selectionStart; render(); const n=$('#q'); n.focus(); n.setSelectionRange(c,c); } };
 document.addEventListener('input',onInput); document.addEventListener('compositionend',onInput); /* لوحات مفاتيح الجوال تكتب بالتركيب */
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset?.why!==undefined){ render(); toast('حُفظ سبب الأولوية'); } });
-document.addEventListener('toggle',e=>{ if(e.target.id==='ff') V.fopen=e.target.open; },true);
 document.addEventListener('change',async e=>{ const t=e.target, d=t.dataset;
   if(d.pri!==undefined){ setPri(d.pri,{p:t.value}); render(); toast(`حُفظت الأولوية: ${t.value}`); }
   else if(d.f!==undefined){ V.f[d.f]=t.value; V.more={}; render(); }

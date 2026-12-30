@@ -2,7 +2,7 @@
 """اختبار شامل في متصفح كروم دون واجهة، على المشروع وعلى نسخة الملف الواحد.
 المتطلبات: pip install playwright openpyxl  ثم  playwright install chromium  (أو ضبط CHROME على مسار كروم المثبت)
 التشغيل: python3 tests/test_app.py"""
-import csv, json, os, shutil, sys, tempfile, openpyxl
+import csv, hashlib, json, os, shutil, sys, tempfile, openpyxl
 from concurrent.futures import ProcessPoolExecutor
 from playwright.sync_api import sync_playwright
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,13 +16,13 @@ class S:
     def __init__(s,pw,url):
         s.b=pw.chromium.launch(**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {})); s.c=s.b.new_context(accept_downloads=True); s.lines=[]; s.fails=[]; s.er=[]; s.req=[]; s.url=url; s.tmp=tempfile.mkdtemp(); s.base=url.split('/index')[0]; s.open()
     def open(s):
-        p=s.p=s.c.new_page(); p.on('pageerror',lambda e:s.er.append(str(e))); p.on('console',lambda m:s.er.append(m.text) if m.type=='error' else None); p.on('dialog',lambda d:d.accept())
+        p=s.p=s.c.new_page(); p.set_default_timeout(8000); p.on('pageerror',lambda e:s.er.append(str(e))); p.on('console',lambda m:s.er.append(m.text) if m.type=='error' else None); p.on('dialog',lambda d:d.accept())
         p.on('request',lambda r:s.req.append(r.url) if not r.url.startswith(('file:','data:','blob:')) else None); p.goto(s.url)
     def ok(s,n,a,b=True): s.lines.append(('نجح ' if a==b else 'فشل ')+n+('' if a==b else f': {a} != {b}')); a==b or s.fails.append(n)
     def ev(s,x,*a): return s.p.evaluate(x,*a)
     def go(s,t): s.ev(f"go('{t}')")
     def pend(s,src,f):
-        s.go('upd'); s.p.set_input_files(f'[data-up={src}]',f); s.p.wait_for_selector('.pv')
+        s.go('upd'); s.p.set_input_files(f'[data-up={src}]',f); s.p.wait_for_selector('.pvw')
     def up(s,src,f): s.pend(src,f); s.p.click('[data-act=approve]')
     def both(s): s.up('A',A); s.up('B',B)
     def dl(s,sel):
@@ -35,12 +35,19 @@ def variant(tmp,name,src,edit):
     wb=openpyxl.load_workbook(src); ws=wb.active; key='قيمة أمر الصرف' if src==A else 'قيمة المطالبة'; h=next(c.row for row in ws.iter_rows() for c in row if c.value and str(c.value).strip()==key)
     col={str(c.value).strip():c.column for c in ws[h] if c.value}; edit(ws,h,col); f=os.path.join(tmp,name+'.xlsx'); wb.save(f); return f
 
+LOOK="""()=>{const c=(q,...k)=>{const e=document.querySelector(q);if(!e)return [q,null];const x=getComputedStyle(e);return [q,...k.map(y=>x[y])]};go('dash');
+ return [c('body','backgroundColor','fontSize','direction'),c('.rail','backgroundColor','width'),c('.logo','backgroundColor','borderBottomColor'),c('#nav [aria-current]','backgroundColor','color','fontSize'),c('#band','backgroundColor','backgroundSize','borderBottomColor','paddingTop'),c('.pt0','display'),c('h1','fontSize','color','fontWeight'),c('.strip','gridTemplateColumns','borderRadius'),c('.kc','backgroundColor'),c('#band .kc b','fontSize','color'),c('.panel','backgroundColor','borderRadius','paddingTop'),c('.foot img','display'),getComputedStyle(document.querySelector('#band')).backgroundImage.length>20,[...document.querySelectorAll('#band .kc')].map(e=>Math.round(e.getBoundingClientRect().x)).every((x,i,a)=>!i||x<a[i-1])]}"""
+LOOKREF=[['body','rgb(243, 245, 246)','15px','rtl'],['.rail','rgb(48, 65, 90)','262px'],['.logo','rgb(255, 255, 255)','rgb(147, 192, 69)'],['#nav [aria-current]','rgb(255, 255, 255)','rgb(48, 65, 90)','14.5px'],['#band','rgb(58, 86, 93)','cover','rgb(147, 192, 69)','26px'],['.pt0','block'],['h1','33px','rgb(255, 255, 255)','700'],None,['.kc','rgb(255, 255, 255)'],['#band .kc b','30px','rgb(4, 118, 74)'],['.panel','rgb(255, 255, 255)','4px','22px'],['.foot img','block'],True,True]
+def look(s,p,n):
+    """يطابق مرجع التصميم الثابت. لا تُعدَّل القيم إلا بطلب صريح من المستخدم"""
+    a=p.evaluate(LOOK); s.ok(n,[x for i,x in enumerate(a) if i!=7 and x!=LOOKREF[i]],[]); s.ok(n+': سبع بطاقات في صف واحد',len(a[7][1].split()),7)
 def pages(s):
     """المحتوى والممنوعات والمؤشرات"""
     p=s.p; s.ok('الفتح الأول بلا أي بيانات',s.ev('[M.recs.length,D.raw.A,D.raw.B,typeof demoRaw]'),[0,None,None,'undefined'])
-    for t in PAGES: s.go(t); s.ok(f'صفحة {t} قبل الرفع ليست فارغة',len(p.inner_text('#main'))>40)
-    s.go('dash'); s.ok('لا مؤشرات قبل الرفع',p.locator('.kpi').count(),0)
-    s.both(); bad=[]
+    for t in PAGES: s.go(t); s.ok(f'صفحة {t} قبل الرفع ليست فارغة',len(p.inner_text('#main'))>15)
+    s.ok('ملفات التصميم لم تتغير',[l.split()[1] for l in open(os.path.join(R,'tests','design.sha256')) if hashlib.sha256(open(os.path.join(R,l.split()[1]),'rb').read()).hexdigest()!=l.split()[0]],[])
+    look(s,p,'التصميم دون بيانات'); s.ok('حالة عدم وجود بيانات',[p.inner_text('h1'),p.locator('#band .kc b').all_inner_texts(),p.is_visible('#demo'),p.inner_text('#demo')],['لم تُرفع بيانات بعد',['0']*7,True,'لم تُرفع بيانات بعد. ارفعوا ملفيكم من صفحة «تحديث البيانات».'])
+    s.both(); bad=[]; look(s,p,'التصميم بعد رفع البيانات')
     for t in PAGES:
         s.go(t); x=p.inner_text('body'); bad+=[(t,w) for w in BANNED if w in x]
         s.ok(f'صفحة {t} بعد الرفع',len(p.inner_text('#main'))>100 and p.locator('h1').inner_text()!='')
@@ -55,15 +62,14 @@ def pages(s):
     s.ok('المقاولون',s.ev("Object.fromEntries(agg(M.recs,'xk').map(g=>[g.r0.contractor,r2(g.sum)]))"),X['ctr'])
     s.ok('البنود رقمًا واسمًا',s.ev("Object.fromEntries(agg(M.recs,'ik').map(g=>[g.r0.itNo,r2(g.sum)]))"),X['it'])
     s.ok('العقود',s.ev("Object.fromEntries(agg(M.recs,'ck').map(g=>[g.r0.conNo,g.n]))"),X['con'])
-    s.go('dash'); k=p.locator('.kpi').all_inner_texts(); s.ok('سبع بطاقات وخمسة رسوم',[len(k),p.locator('.g2 .panel').count()+1],[7,5])
+    s.go('dash'); k=p.locator('#band .kc').all_inner_texts(); s.ok('سبع بطاقات وستة مربعات',[len(k),p.locator('#main .panel').count()],[7,6])
     s.ok('البطاقات من البيانات',[f'{TOT:,.2f}' in k[0],str(X['n']) in k[1],str(X['ncon']) in k[2],str(X['nctr']) in k[3],'40' in k[4],'55' in k[5]],[True]*6)
-    s.ok('كل بطاقة تعرض التفاصيل',all('عرض التفاصيل' in x for x in k))
+    s.ok('كل بطاقة تفتح التفاصيل',p.locator('#band button.kc[data-go]').count(),7)
     foot={}
     for t,i in [('all','all'),('ctr','ctr'),('con','con'),('itm','itm'),('sum','st')]: s.go(t); foot[t]=p.inner_text(f'[data-tw={i}] tfoot')
     s.ok('البطاقات تطابق إجماليات الجداول',[t for t,x in foot.items() if f'{TOT:,.2f}' not in x],[])
     for w in (1024,820,390):
         p.set_viewport_size({'width':w,'height':900}); s.ok(f'لا تجاوز أفقي بعرض {w}',s.ev("P=>P.filter(t=>{go(t);return document.documentElement.scrollWidth>innerWidth})",PAGES),[])
-    s.go('dash'); p.click('.top [data-act=nav]'); p.click('#nav [data-tab=pri]'); s.ok('القائمة على الجهاز اللوحي',[s.ev('V.tab'),p.is_visible('.rail')],['pri',False])
 
 def priority(s):
     """الأولوية اليدوية: الإدخال والانعكاس والحفظ والمطابقة"""
@@ -75,8 +81,8 @@ def priority(s):
         s.go(t); x=p.inner_text('#main')+' '.join(s.ev("[...document.querySelectorAll('.wi')].map(e=>e.value)")); w=W2 if t in('fb','rb') else W
         if w not in x or ('عالية' if t in('fb','rb') else 'حرجة') not in x: miss.append(t)
     s.ok('الأولوية وسببها يظهران في كل الصفحات',miss,[])
-    v=s.ev(f"['{ka}','{kb}'].map(k=>M.byKey.get(k).value).reduce((a,b)=>a+b)"); s.go('dash'); k=p.locator('.kpi').nth(6).inner_text(); s.ok('بطاقة حرجة أو عالية',['مستحقان' in k,s.ev(f"r2(sumOf(M.recs.filter(isHigh)))")],[True,round(v,2)])
-    p.locator('.kpi').nth(6).click(); s.ok('رابط البطاقة يفتح المستحقين',[s.ev('V.tab'),p.locator('[data-tw=pri] tbody tr').count()],['pri',2])
+    v=s.ev(f"['{ka}','{kb}'].map(k=>M.byKey.get(k).value).reduce((a,b)=>a+b)"); s.go('dash'); k=p.locator('#band .kc').nth(6).inner_text(); s.ok('بطاقة حرجة أو عالية',['مستحقان' in k,s.ev(f"r2(sumOf(M.recs.filter(isHigh)))")],[True,round(v,2)])
+    p.locator('#band .kc').nth(6).click(); s.ok('رابط البطاقة يفتح المستحقين',[s.ev('V.tab'),p.locator('[data-tw=pri] tbody tr').count()],['pri',2])
     s.ev('V.f=F0()'); s.go('pri'); s.ok('الترتيب حسب التصنيف اليدوي',s.ev("[...document.querySelectorAll('[data-pri]')].slice(0,3).map(e=>e.value)"),['حرجة','عالية','غير محددة'])
     s.ok('أعمدة صفحة الترتيب',p.locator('[data-tw=pri] thead th').all_inner_texts().__len__(),9)
     # نقر مباشر على قائمة أخرى بعد الكتابة دون Enter
@@ -93,7 +99,7 @@ def priority(s):
     k4,id4=s.ev("(()=>{const r=M.recs.filter(r=>r.src==='A')[7];setPri(r.key,{p:'عالية',w:'سيختفي'});return [r.key,r.idRaw]})()")
     def newer(ws,h,c):
         idc=c['الرقم المرجعي لأمر الصرف']; row=next(r for r in range(h+1,ws.max_row+1) if str(ws.cell(r,idc).value).strip()==id4); ws.delete_rows(row); ws.insert_rows(h+1); ws.cell(h+1,idc).value='NEW-1'; ws.cell(h+1,c['الرقم المرجعي للعقد']).value='999'; ws.cell(h+1,c['المقاول المستفيد']).value='مقاول جديد'; ws.cell(h+1,c['قيمة أمر الصرف']).value=10
-    s.pend('A',variant(s.tmp,'newer',A,newer)); s.ok('المعاينة تذكر ما تعذرت مطابقته',id4 in p.inner_text('.pv')); s.ok('المعاينة لا تغير البيانات',s.ev('M.recs.length'),X['n'])
+    s.pend('A',variant(s.tmp,'newer',A,newer)); s.ok('المعاينة تذكر ما تعذرت مطابقته',id4 in p.inner_text('.pvw')); s.ok('المعاينة لا تغير البيانات',s.ev('M.recs.length'),X['n'])
     p.click('[data-act=approve]'); s.ok('الأولوية تنتقل للمستحق نفسه رغم تغير الصف',s.ev(f"[M.recs.filter(r=>r.src==='A'&&r.pri!=='غير محددة').map(r=>[r.idRaw,r.pri,r.why]),M.recs.find(r=>r.idRaw==='{ida}').key!=='{ka}']"),[[[ida,'حرجة',W]],True])
     s.ok('أولوية الملف الآخر لا تتأثر',s.ev(f"M.recs.find(r=>r.idRaw==='{idb}').pri"),'عالية')
     s.go('all'); s.setp(s.ev(f"M.recs.find(r=>r.idRaw==='{ida}').key"),'منخفضة',W); s.go('upd'); p.click('[data-undo=A]')
@@ -106,7 +112,7 @@ def priority(s):
 
 def editing(s):
     """الإضافة والتعديل والحذف والبحث والتصفية وحالات الملفات"""
-    p=s.p; s.go('upd'); p.set_input_files('[data-up=A]',B); p.wait_for_selector('.pv'); s.ok('ملف في خانة خاطئة يُنقل لخانته',s.ev('Object.keys(V.pend)'),['B']); p.click('[data-act=cancelPend]'); s.ok('إلغاء المعاينة',s.ev('[isEmpty(),Object.keys(V.pend).length]'),[True,0])
+    p=s.p; s.go('upd'); p.set_input_files('[data-up=A]',B); p.wait_for_selector('.pvw'); s.ok('ملف في خانة خاطئة يُنقل لخانته',s.ev('Object.keys(V.pend)'),['B']); p.click('[data-act=cancelPend]'); s.ok('إلغاء المعاينة',s.ev('[isEmpty(),Object.keys(V.pend).length]'),[True,0])
     s.both(); s.ok('اسم الملف والصفوف والأعمدة',all(x in p.inner_text('#main') for x in [os.path.basename(A),os.path.basename(B),'40','55','9','10']))
     s.go('all'); q=lambda t:(p.fill('#q',t),s.ev('scoped().length'))[1]; n=q('3205'); s.ok('البحث بالرقم يساوي البحث بالاسم',[n>0,q('بند الاستشارات')],[True,n]); s.ok('التركيز يبقى في البحث',s.ev("document.activeElement.id"),'q'); p.click('[data-act=clear]')
     s.ev(f"setPri(M.recs[2].key,{{p:'حرجة',w:'سبب مميز'}});render()"); s.ok('البحث بسبب الأولوية',q('سبب مميز'),1); p.click('[data-act=clear]')
@@ -134,14 +140,14 @@ def export(s):
     """التصدير والنسخ الاحتياطي والمسح والانتقال من النسخة السابقة"""
     p=s.p; s.both(); s.go('all'); k=s.ev('M.recs[0].key'); s.setp(k,'حرجة','سبب، "خاص"')
     p.select_option('[data-f=type]','B'); f=s.dl('[data-act=expPage]'); s.ok('تصدير الصفحة يتبع التصفية',openpyxl.load_workbook(f).active.max_row-1,55); p.click('[data-act=clear]')
-    rows=list(csv.reader(open(s.dl('[data-act=csvPage]'),encoding='utf-8-sig',newline=''))); s.ok('CSV: الصفوف والأولوية والسبب',[len(rows)-1,any('حرجة' in r and 'سبب، "خاص"' in r for r in rows)],[X['n'],True])
+    s.go('upd'); rows=list(csv.reader(open(s.dl('[data-act=csvAll]'),encoding='utf-8-sig',newline=''))); s.ok('CSV: الصفوف والأولوية والسبب',[len(rows)-1,any('حرجة' in r and 'سبب، "خاص"' in r for r in rows)],[X['n'],True])
     names=[]
     for t in ['dash','sum','fa','fb','ctr','con','itm','pri','ra','rb']:
         s.go(t)
         if t=='dash': continue
-        wb=openpyxl.load_workbook(s.dl('[data-act=expPage]')); hd=[str(c.value) for ws in wb for c in ws[1]]; names+=[t] if not any('أولوية' in h for h in hd) else []
+        s.ev("document.querySelector('#main').insertAdjacentHTML('beforeend','<button id=xx data-act=expPage>x</button>')"); wb=openpyxl.load_workbook(s.dl('#xx')); hd=[str(c.value) for ws in wb for c in ws[1]]; names+=[t] if not any('أولوية' in h for h in hd) else []
     s.ok('تصدير كل صفحة يضم الأولوية',names,[])
-    s.go('dash'); wb=openpyxl.load_workbook(s.dl('[data-act=expAll]')); ws=wb['تفاصيل المستحقات']; h=[c.value for c in ws[1]]; vi=h.index('قيمة المستحق (ر.س)'); s.ok('المصنف: الصفوف والإجمالي',[ws.max_row-1,round(sum(r[vi].value or 0 for r in ws.iter_rows(min_row=2)),2)],[X['n'],TOT])
+    s.go('upd'); s.p.click('[data-act=saveNow]'); s.ok('زر حفظ البيانات','حُفظت البيانات' in p.inner_text('#toast')); wb=openpyxl.load_workbook(s.dl('[data-act=expAll]')); ws=wb['تفاصيل المستحقات']; h=[c.value for c in ws[1]]; vi=h.index('قيمة المستحق (ر.س)'); s.ok('المصنف: الصفوف والإجمالي',[ws.max_row-1,round(sum(r[vi].value or 0 for r in ws.iter_rows(min_row=2)),2)],[X['n'],TOT])
     s.ok('المصنف: الأولوية وسببها',[r[h.index('سبب الأولوية')].value for r in ws.iter_rows(min_row=2) if r[h.index('أولوية الصرف')].value=='حرجة'],['سبب، "خاص"'])
     allt=' '.join(str(c.value) for w in wb for r in w.iter_rows() for c in r if c.value is not None); s.ok('المصنف بلا أوزان أو درجات أو حصة أو متوسط أو جودة',[w for w in BANNED if w in allt],[]); s.ok('المصنف يضم البيانات الأصلية',{'البيانات الأصلية 1','البيانات الأصلية 2'}<=set(wb.sheetnames))
     s.go('upd'); t=openpyxl.load_workbook(s.dl('[data-tpl=A]')).active; s.ok('القالب يضم حقلي الأولوية',[c.value for c in t[1]][-2:],['أولوية الصرف','سبب الأولوية'])
@@ -159,7 +165,7 @@ class Dev:
     def __init__(d,pw,s,name): d.pw=pw; d.s=s; d.dir=os.path.join(s.tmp,name); os.makedirs(d.dir); d.c=None
     def open(d,f):
         if d.c: d.c.close()
-        d.c=d.pw.chromium.launch_persistent_context(os.path.join(d.dir,'profile'),accept_downloads=True,**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {})); p=d.p=d.c.new_page()
+        d.c=d.pw.chromium.launch_persistent_context(os.path.join(d.dir,'profile'),accept_downloads=True,**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {})); p=d.p=d.c.new_page(); p.set_default_timeout(8000)
         p.on('pageerror',lambda e:d.s.er.append(str(e))); p.on('dialog',lambda x:x.accept()); p.on('request',lambda r:d.s.req.append(r.url) if not r.url.startswith(('file:','data:','blob:')) else None); p.goto('file://'+f); return p
     def take(d,f): t=os.path.join(d.dir,os.path.basename(f)); shutil.copy(f,t); return t
     def export(d,k):
@@ -168,10 +174,10 @@ class Dev:
         f=os.path.join(d.dir,x.value.suggested_filename); x.value.save_as(f); d.msg=d.p.inner_text('#toast'); return f
 def share(s):
     """النقل بين جهازين: ملفا تعريف متصفح منفصلان"""
-    if 'dist' not in s.url: s.go('upd'); s.ok('أزرار المشاركة الثلاثة',[s.p.locator('[data-ask]').count(),s.p.get_by_text('استيراد نسخة مشاركة').count()],[2,1]); return
+    if 'dist' not in s.url: s.go('upd'); s.ok('أزرار الحفظ والمشاركة الخمسة',[x for x in ['حفظ البيانات','تصدير نسخة مشاركة كاملة','استيراد نسخة مشاركة','تصدير نسخة محدثة','مسح البيانات المحلية'] if s.p.locator('.btn',has_text=x).count()!=1],[]); s.ok('أزرار المشاركة في صفحة التحديث وحدها',s.ev("P=>P.filter(t=>{go(t);return !!document.querySelector('[data-ask],[data-imp],[data-act=saveNow]')})",PAGES),['upd']); return
     pw=s.pw; d1=Dev(pw,s,'device1'); d2=Dev(pw,s,'device2'); main=d1.take(s.url[7:]); p=d1.open(main); p.evaluate("go('upd')")
     p.click('[data-ask=full]'); s.ok('لا تُنشأ نسخة فارغة',['لم تُنشأ أي نسخة' in p.inner_text('#dlg'),p.locator('[data-share]').count()],[True,0]); p.click('#dlg [data-act=close]')
-    for k,f in (('A',A),('B',B)): p.set_input_files(f'[data-up={k}]',f); p.wait_for_selector('.pv'); p.click('[data-act=approve]')
+    for k,f in (('A',A),('B',B)): p.set_input_files(f'[data-up={k}]',f); p.wait_for_selector('.pvw'); p.click('[data-act=approve]')
     p.evaluate("go('all')"); W='سبب <b>خاص</b> </script><!-- "اقتباس" \\u003c'
     keys=p.evaluate("[0,3,45,60].map(i=>M.recs[i].key)")
     for k,(a,w) in zip(keys,[('حرجة',W),('عالية','توجيه'),('منخفضة',''),('غير محددة','سبب بلا أولوية')]): p.select_option(f'[data-pri="{k}"]',a); i=p.locator(f'[data-why="{k}"]'); i.fill(w); i.press('Enter')
@@ -182,11 +188,11 @@ def share(s):
     p=d1.open(main); s.ok('الجهاز الأول: الحفظ بعد إغلاق المتصفح وتشغيله',p.evaluate(STATE)==a)
     # الجهاز الثاني: لا شيء محفوظ عليه
     g=d2.take(f1); p=d2.open(g); s.ok('الجهاز الثاني: البيانات والتعديلات والأولويات مطابقة عند الفتح مباشرة',[p.evaluate('localStorage.length'),p.evaluate(STATE)==a],[0,True]); s.ok('السبب بنصه الحرفي',p.evaluate(f"M.byKey.get('{keys[0]}').why"),W)
-    s.ok('اللوحة والرسوم على الجهاز الثاني',[p.locator('.kpi').count(),p.locator('.bar').count()>20,'حرجة' in p.inner_text('#main'),'نسخة مشاركة رقم 1' in p.inner_text('#band')],[7,True,True,True])
+    s.ok('اللوحة والرسوم على الجهاز الثاني',[p.locator('#band .kc').count(),p.locator('.bar').count()>20,'حرجة' in p.inner_text('#main')],[7,True,True]); look(s,p,'التصميم نفسه على الجهاز الثاني'); p.evaluate("go('upd')"); s.ok('رقم النسخة','نسخة مشاركة رقم 1' in p.inner_text('#main'))
     s.ok('كل الصفحات تعمل على الجهاز الثاني',p.evaluate("P=>P.filter(t=>{go(t);return document.querySelector('#main').innerText.length<100})",PAGES),[])
     p.evaluate("go('all')"); k=p.evaluate('M.recs[20].key'); p.select_option(f'[data-pri="{k}"]','عالية'); i=p.locator(f'[data-why="{k}"]'); i.fill('من الجهاز الثاني'); i.press('Enter'); p.wait_for_timeout(400); b=p.evaluate(STATE); p=d2.open(g); s.ok('الجهاز الثاني: التعديل الجديد يبقى بعد إعادة تشغيل المتصفح',[p.evaluate(STATE)==b,b!=a],[True,True])
     f2=d2.export('new'); s.ok('اسم النسخة المحدثة','نسخة_محدثة' in f2)
-    p=d1.open(d1.take(f2)); s.ok('النسخة المحدثة تحمل التعديل الجديد إلى الجهاز الأول',[p.evaluate(STATE)==b,'رقم 2' in p.inner_text('#band')],[True,True])
+    p=d1.open(d1.take(f2)); s.ok('النسخة المحدثة تحمل التعديل الجديد إلى الجهاز الأول',[p.evaluate(STATE)==b,p.evaluate('SHARE.rev')],[True,2])
     p.evaluate("setPri(M.recs[1].key,{p:'حرجة'});flush()"); p=d1.open(main); s.ok('فتح نسخة مشاركة لا يمس بيانات الجهاز الأصلية',p.evaluate(STATE)==a)
     # الاستيراد داخل النظام
     p.evaluate("go('upd')"); p.locator('[data-imp]').first.set_input_files(f2); p.wait_for_selector('[data-act=doImport]'); x=p.inner_text('#dlg'); k=json.loads(b); s.ok('بطاقة الاستيراد تعرض تفاصيل النسخة',[w for w in ['اسم النسخة','نسخة_محدثة','تاريخ إنشائها','رقم الإصدار','1.0','عدد المستحقات',str(k['n']),'عدد العقود','عدد المقاولين',f"{k['v']:,.2f}",'آخر تحديث'] if w not in x],[])

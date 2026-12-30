@@ -3,7 +3,7 @@
    لا خادم ولا رابط: تُكتب البيانات داخل الملف نفسه في عنصر <script type="application/json" id="share"> */
 /* هيكل الصفحة كما فُتح وقبل أي رسم. تُستبعد أي عناصر أضافتها إضافات المتصفح */
 function takeShell(){ if(document.querySelector('script[src]')) return null; const h=document.documentElement.cloneNode(true); [...h.attributes].forEach(a=>['lang','dir'].includes(a.name)||h.removeAttribute(a.name));
-  h.querySelectorAll('script:not([data-app]),style:not([data-app]),link:not([rel=icon])').forEach(e=>e.remove()); const b=h.querySelector('body'); [...b.attributes].forEach(a=>b.removeAttribute(a.name)); [...b.children].forEach(e=>{ if(!e.matches('.app,#dlg,#tip,#toast,noscript,script[data-app]')) e.remove(); }); return h; }
+  h.querySelectorAll('script:not([data-app]),style:not([data-app]),link:not([rel=icon])').forEach(e=>e.remove()); const b=h.querySelector('body'); [...b.attributes].forEach(a=>b.removeAttribute(a.name)); [...b.children].forEach(e=>{ if(!e.matches('#demo,.app,#dlg,#tip,#toast,noscript,script[data-app]')) e.remove(); }); return h; }
 const crcOf=o=>CRC(new TextEncoder().encode(JSON.stringify([o.data,o.unified])));
 const unified=()=>{ const s=sheet('',detailCols(1).filter(c=>c&&c!==C.date),M.recs); return {head:s.head,rows:s.rows}; };
 /* محتوى النسخة. لا يدخل فيه ملف ما قبل آخر تحديث، حتى لا تنتقل بيانات استُبدلت */
@@ -18,7 +18,7 @@ function readShare(text,fileName){ let o; const t=text.replace(/^\ufeff/,'').tri
   return inspect(o); }
 /* الأرقام المعروضة تُحسب من البيانات نفسها، لا من ملخص مكتوب */
 function inspect(o){ const d=norm(o.data), m=compute(d), k=counts(m.recs); return {...o,d,k:{...k,v:r2(k.v)},np:m.recs.filter(r=>r.pri!==NOPRI||r.why).length,ne:d.edits.add.length+Object.keys(d.edits.mod).length+Object.keys(d.edits.del).length}; }
-const facts=a=>`<dl class="facts three">${a.map(([l,v,f])=>`<div class="${f?'full':''}"><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+const facts=a=>`<dl class="facts">${a.map(([l,v,f])=>`<div class="${f?'full':''}"><dt>${l}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const numFacts=x=>[['عدد المستحقات',fmtN(x.k.n)],['عدد العقود',fmtN(x.k.con)],['عدد المقاولين',fmtN(x.k.ctr)],['إجمالي قيمة المستحقات',fmtS(x.k.v)+' ر.س'],['مستحقات لها أولوية أو سبب',fmtN(x.np)],['إضافات وتعديلات وحذف',fmtN(x.ne)],['آخر تحديث للبيانات',fmtDT(x.d.updated)]];
 function ask(title,body,btns){ $('#dlg').innerHTML=`<header class="dh"><h2>${title}</h2></header>${body}<div class="tools">${btns}<button class="btn ghost" data-act="close">إلغاء</button></div>`; if(!$('#dlg').open) $('#dlg').showModal(); }
 const WARN='<p class="flag">البيانات المالية ستكون جزءًا من الملف نفسه. من يحصل على الملف يستطيع قراءتها، فلا تنشروه في رابط عام.</p>';
@@ -39,13 +39,16 @@ function doShare(k){ const name=shareName(k), rev=(+D.rev||0)+1, was=D.log;
 /* ===== الاستيراد ===== */
 async function importFile(f){ let x; try{ x=readShare(await f.text(),f.name); }catch(e){ return toast('تعذر الاستيراد: '+(e instanceof SyntaxError?'الملف ليس نسخة صالحة من هذا النظام':e.message),1); }
   V.imp=x; ask('استيراد نسخة مشاركة',facts([['اسم النسخة',`<bdi>${esc(x.name||f.name)}</bdi>`,1],['تاريخ إنشائها',fmtDT(x.created)],['رقم الإصدار',esc(x.ver||'—')+(x.rev?`، نسخة رقم ${fmtN(+x.rev)}`:'')],...numFacts(x)])+(isEmpty()?'':'<p class="flag">الاستيراد يستبدل البيانات والتعديلات المعروضة الآن كلها. لا يدمج النسختين.</p>'),'<button class="btn" data-act="doImport">استيراد النسخة</button>'); }
-function doImport(){ const x=V.imp; if(!x) return; const before=isEmpty()?null:D; D=x.d; D.rev=+x.rev||D.rev||0; V.imp=null; V.pend={}; V.f=F0(); V.before=before; D.log.unshift({t:new Date().toISOString(),src:'',a:'استيراد نسخة',f:x.name||'',n:x.k.n,v:x.k.v}); $('#dlg').close(); recompute(); go('dash'); toast(`استُوردت النسخة: ${plural(x.k.n,CL)} بقيمة ${fmtM(x.k.v)}`); }
+function doImport(){ const x=V.imp; if(!x) return; const before=isEmpty()?null:D; D=x.d; D.rev=+x.rev||D.rev||0; V.imp=null; V.pend={}; V.f=F0(); V.before=before; D.log.unshift({t:new Date().toISOString(),src:'',a:'استيراد نسخة',f:x.name||'',n:x.k.n,v:x.k.v}); $('#dlg').close(); recompute(); go('dash'); toast(`استُوردت النسخة: ${plural(x.k.n,CL)} بقيمة ${fmtM(x.k.v)} ريال`); }
 function undoImport(){ if(!V.before) return; D=V.before; V.before=null; V.f=F0(); recompute(); go('upd'); toast('أُعيدت البيانات التي كانت قبل الاستيراد'); }
 /* ===== النسخ المحفوظة على هذا الجهاز ===== */
 function otherCopies(){ const a=[]; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith(KEY0+':')&&k!==KEY){ let o=null; try{ o=JSON.parse(localStorage.getItem(k)); }catch{} a.push({k,name:o?.origin?.name||'نسخة مشاركة',at:o?.updated}); } } }catch{} return a; }
 const impBtn=(l,c='ghost')=>`<label class="btn ${c}">${l}<input type="file" accept=".html,.htm,.json" data-imp></label>`;
-function sharePanel(){ const o=otherCopies();
-  return panel('المشاركة مع جهاز آخر',`${SHARE?`<p class="flag ok">هذه نسخة مشاركة رقم ${fmtN(+SHARE.rev||1)}، أُنشئت ${fmtDT(SHARE.created)}. تعديلاتكم عليها تُحفظ على هذا الجهاز. لإرسالها إلى غيركم صدّروا نسخة محدثة.</p>`:''}
-   <div class="tools"><button class="btn" data-ask="full">تصدير نسخة مشاركة كاملة</button><button class="btn ghost" data-ask="new">تصدير نسخة محدثة</button>${impBtn('استيراد نسخة مشاركة')}${V.before?'<button class="btn ghost danger" data-act="undoImport">التراجع عن الاستيراد</button>':''}</div>
-   <p class="muted note">البيانات المالية تكون داخل الملف المصدَّر نفسه. أرسلوه إلى من يحق له الاطلاع فقط.</p>
-   ${o.length?`<details class="copies"><summary>نسخ مشاركة عُدّلت على هذا الجهاز: ${o.length}</summary><ul class="plain">${o.map(x=>`<li><bdi>${esc(x.name)}</bdi> <button class="btn sm ghost danger" data-rmcopy="${esc(x.k)}">حذف تعديلاتها</button></li>`).join('')}</ul></details>`:''}`,'ملف واحد يحمل النظام والبيانات والأولويات وأسبابها. يُفتح على أي جهاز بنقرة مزدوجة، وتظهر البيانات فورًا.'); }
+/* أزرار الحفظ والمشاركة داخل صفحة تحديث البيانات فقط */
+function saveBox(){ const o=otherCopies();
+  return `<p>${!V.auto?'<b class="bad">تعذر الحفظ التلقائي في هذا المتصفح.</b> صدّروا نسخة مشاركة قبل الإغلاق.':SHARE?`هذه نسخة مشاركة رقم ${fmtN(+SHARE.rev||1)}، أُنشئت ${fmtDT(SHARE.created)}. تُحفظ تعديلاتكم عليها على هذا الجهاز.`:'تُحفظ البيانات والتعديلات تلقائيًا في متصفح هذا الجهاز فقط.'}</p>
+   <div class="tools"><button class="btn" data-act="saveNow">حفظ البيانات</button><button class="btn" data-ask="full">تصدير نسخة مشاركة كاملة</button>${impBtn('استيراد نسخة مشاركة')}<button class="btn ghost" data-ask="new">تصدير نسخة محدثة</button><button class="btn ghost" data-act="bak">تنزيل نسخة احتياطية</button>${V.before?'<button class="btn ghost" data-act="undoImport">التراجع عن الاستيراد</button>':''}<button class="btn ghost danger" data-act="wipe">${SHARE?'إلغاء تعديلات هذا الجهاز':'مسح البيانات المحلية'}</button></div>
+   <p class="muted">نسخة المشاركة ملف واحد يحمل النظام والبيانات. من يحصل عليه يستطيع قراءتها.</p>
+   ${o.length?`<details class="copies"><summary>نسخ مشاركة عُدّلت على هذا الجهاز: ${o.length}</summary><ul class="plain">${o.map(x=>`<li><bdi>${esc(x.name)}</bdi> <button class="btn sm ghost danger" data-rmcopy="${esc(x.k)}">حذف تعديلاتها</button></li>`).join('')}</ul></details>`:''}`; }
+/* حفظ صريح: يكتب ثم يقرأ المحفوظ ليتأكد منه */
+function saveNow(){ if(noData()) return; base0=null; last=null; if(SHARE) D.origin={name:SHARE.name}; flush(); let ok=false; try{ ok=localStorage.getItem(KEY)===last&&last!==null; }catch{} render(); toast(ok?`حُفظت البيانات على هذا الجهاز: ${plural(M.recs.length,CL)}`:'تعذر حفظ البيانات كاملة على هذا الجهاز. صدّروا نسخة مشاركة قبل الإغلاق.',!ok); }
