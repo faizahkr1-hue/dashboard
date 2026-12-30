@@ -1,8 +1,8 @@
 'use strict';
 /* ===== الأولوية اليدوية، والتعديل والإضافة والحذف ===== */
 /* المدخل الوحيد لكتابة الأولوية وسببها. لا تُكتب من أي مكان آخر ولا تُحسب */
-function setPri(key,v){ const r=M.byKey.get(key); if(!r) return; const p=PRI.includes(v.p)?v.p:r.pri, w=v.w===undefined?r.why:readWhy(String(v.w).slice(0,300));
-  if(p===r.fp&&w===r.fw) delete D.pri[key]; else D.pri[key]={p,w,t:new Date().toISOString()}; r.pri=p; r.why=w; save(); }
+function setPri(key,v,typing){ const r=M.byKey.get(key); if(!r) return; const p=PRI.includes(v.p)?v.p:r.pri, w=v.w===undefined?r.why:readWhy(String(v.w).slice(0,300));
+  if(p===r.fp&&w===r.fw) delete D.pri[key]; else D.pri[key]={p,w,t:new Date().toISOString()}; r.pri=p; r.why=w; typing?saveSoon():save(); }
 const editRows=()=>{ const rows=[], d=(k,r)=>r?`${r.uid}، ${r.contractor}، ${fmtS(r.value)} ر.س`:k, get=k=>M.byKey.get(k);
   for(const [k,p] of Object.entries(D.pri)) if(get(k)) rows.push({t:p.t,a:'أولوية',k,r:get(k),d:`${d(k,get(k))} ← ${p.p}، السبب: ${p.w||NOWHY}`,rev:'pri|'+k});
   for(const [k,m] of Object.entries(D.edits.mod)) rows.push({t:m._t,a:'تعديل',k,r:get(k),d:d(k,get(k)),rev:'mod|'+k});

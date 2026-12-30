@@ -10,12 +10,12 @@ def inline_urls(css):
     return re.sub(r'url\("\.\./(assets/[^"]+)"\)',lambda m:f'url("{data(m.group(1),MIME[os.path.splitext(m.group(1))[1]])}")',css)
 html=rd('index.html')
 css=inline_urls(rd('css/fonts.css'))+inline_urls(rd('css/style.css'))
-html=re.sub(r'<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/style.css">',lambda m:'<style>'+css+'</style>',html)
+html=re.sub(r'<link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/style.css">',lambda m:'<style data-app>'+css+'</style>',html)
 def js(m):
     s=rd('js/'+m.group(1))
     for k in ('logo.png',): s=s.replace("'assets/"+k+"'","'"+data('assets/'+k,'image/png')+"'")
     assert '</script' not in s
-    return '<script>'+s+'</script>'
+    return '<script data-app>'+s+'</script>'
 html=re.sub(r'<script src="js/([^"]+)"></script>',js,html)
 html=re.sub(r'src="(assets/[^"]+)"',lambda m:f'src="{data(m.group(1),MIME[os.path.splitext(m.group(1))[1]])}"',html)
 html=html.replace("script-src 'self' file:","script-src 'unsafe-inline'").replace("style-src 'self' file: 'unsafe-inline'","style-src 'unsafe-inline'").replace("img-src 'self' file: data: blob:","img-src data: blob:").replace("font-src 'self' file: data:","font-src data:")

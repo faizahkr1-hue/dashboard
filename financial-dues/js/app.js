@@ -1,5 +1,6 @@
 'use strict';
 /* ===== التشغيل ===== */
+const SHELL=takeShell(); /* هنا تكون كل ملفات النظام محمّلة ولم يُرسم شيء بعد */
 const NAV=[['التحليل',[['dash','لوحة المعلومات التنفيذية','<rect x="4" y="4" width="7" height="9"/><rect x="13" y="4" width="7" height="5"/><rect x="13" y="11" width="7" height="9"/><rect x="4" y="15" width="7" height="5"/>'],['sum','الملخص الموحد للمستحقات','<path d="M4 6h16M4 12h16M4 18h10"/>'],['all','تفاصيل المستحقات الموحدة','<rect x="4" y="4" width="16" height="16"/><path d="M4 10h16M10 10v10"/>'],['fa','أوامر صرف بلا سيولة','<path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6"/>'],['fb','مستحقات معتمدة بلا أوامر صرف','<path d="M6 3h9l3 3v15H6zM9 13l6 0"/>'],['ctr','تحليل المقاولين','<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'],['con','تحليل العقود','<path d="M7 3h10v18H7zM10 8h4M10 12h4M10 16h2"/>'],['itm','تحليل البنود المالية','<path d="M4 7h16M4 12h16M4 17h16M8 4v16"/>'],['pri','ترتيب المستحقات حسب أولوية الصرف','<path d="M6 20V10M12 20V4M18 20v-7"/>']]],
  ['البيانات',[['upd','تحديث بيانات المستحقات','<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>'],['ra','البيانات الأصلية للملف الأول','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'],['rb','البيانات الأصلية للملف الثاني','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>']]],
  ['الإدارة',[['set','الإعدادات','<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'],['ver','سجل الإصدارات','<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'],['guide','دليل الاستخدام','<path d="M12 6c-2-1.5-5-2-8-1.5V18c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v13.5"/>']]]];
@@ -12,9 +13,12 @@ const priMap=o=>Object.fromEntries(Object.entries(isObj(o)?o:{}).filter(([k,x])=
 /* يكمل النواقص في البيانات المحفوظة أو النسخة المستعادة. تُسقط إعدادات التقييم الآلي والبيانات الافتراضية من النسخ السابقة */
 function norm(o){ const set={items:Array.isArray(o.set.items)?o.set.items.filter(isObj):[]}; if(o.demo) return {...fresh(),set};
   const E=isObj(o.edits)?o.edits:{}, raw={A:null,B:null}, map={}; for(const s of ['A','B']) if(o.raw[s]){ raw[s]={...o.raw[s],head:o.raw[s].head.map(x=>String(x??'')),hrow:+o.raw[s].hrow||1,rn:o.raw[s].rn.map(Number)}; map[s]={...autoMap(raw[s].head,s),...((o.map||{})[s]||{})}; }
-  return {raw,map,set,log:o.log.filter(isObj),updated:o.updated||null,prev:isObj(o.prev)?o.prev:{},edits:{add:(Array.isArray(E.add)?E.add:[]).filter(a=>a&&TYPES[a.src]&&a.key),mod:E.mod||{},del:E.del||{},seq:+E.seq||0},pri:priMap(o.pri)}; }
-let sv; const flush=()=>{ clearTimeout(sv); sv=0; const was=V.auto; try{ localStorage.setItem(KEY,JSON.stringify(D)); V.auto=true; }catch{ try{ const p=D.prev; D.prev={}; localStorage.setItem(KEY,JSON.stringify(D)); D.prev=p; V.auto=true; }catch{ V.auto=false; if(was) toast('تعذر الحفظ على هذا الجهاز: مساحة المتصفح ممتلئة أو الحفظ معطل. صدّروا نسخة احتياطية قبل الإغلاق.',1); } } };
-const save=()=>{ clearTimeout(sv); sv=setTimeout(flush,200); };
+  return {raw,map,set,rev:+o.rev||0,log:o.log.filter(isObj),updated:o.updated||null,prev:isObj(o.prev)?o.prev:{},edits:{add:(Array.isArray(E.add)?E.add:[]).filter(a=>a&&TYPES[a.src]&&a.key),mod:E.mod||{},del:E.del||{},seq:+E.seq||0},pri:priMap(o.pri)}; }
+/* نسخة مشاركة لم تُعدَّل بعد لا تحتاج حفظًا محليًا: بياناتها داخل الملف */
+let sv, base0=null, last=null; function flush(){ clearTimeout(sv); sv=0; const was=V.auto, now=JSON.stringify(D); if(now===last) return; if(base0!==null){ if(now===base0) return; base0=null; D.origin={name:SHARE.name}; }
+  try{ localStorage.setItem(KEY,JSON.stringify(D)); V.auto=true; last=JSON.stringify(D); }catch{ try{ localStorage.setItem(KEY,JSON.stringify({...D,prev:{}})); V.auto=true; }catch{ V.auto=false; if(was) toast('تعذر الحفظ على هذا الجهاز: مساحة المتصفح ممتلئة أو الحفظ معطل. صدّروا نسخة مشاركة قبل الإغلاق.',1); } } }
+/* الحفظ فوري بعد كل عملية: التأخير كان يضيّع آخر تعديل إن أُغلق المتصفح مباشرة. أثناء الكتابة فقط يُؤجل لحظة */
+const save=()=>flush(), saveSoon=()=>{ clearTimeout(sv); sv=setTimeout(flush,150); };
 function recompute(){ for(const s of ['A','B']) if(D.raw[s]&&!D.map[s]) D.map[s]=autoMap(D.raw[s].head,s); M=compute(D); }
 /* ما يُعاد إليه التركيز بعد إعادة الرسم */
 const focusRef=e=>!e||e===document.body?null:e.id?'#'+CSS.escape(e.id):['pri','why','f','w','map','sort'].filter(k=>e.dataset&&e.dataset[k]!==undefined).map(k=>`[data-${k}="${CSS.escape(e.dataset[k])}"]`)[0];
@@ -22,7 +26,7 @@ let shown='';
 function render(){ pruneF(); dirty=false; const same=shown===V.tab, act=same?focusRef(document.activeElement):null, sc=same?[...document.querySelectorAll('[data-tw]')].map(e=>[e.dataset.tw,e.scrollLeft,e.scrollTop]):[], y=scrollY;
   T=[]; const P=isEmpty()&&NEEDS.includes(V.tab)?{h1:V.tab==='dash'?'لوحة المعلومات التنفيذية للمستحقات المالية':TITLE[V.tab],meta:V.tab==='dash',body:emptyBody('لم تُرفع بيانات بعد')}:PAGES[V.tab]();
   $('#nav').innerHTML=NAV.map(([g,a])=>`<p class="ng">${g}</p>`+a.map(([k,l,ic])=>`<button data-tab="${k}" ${V.tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></button>`).join('')).join('');
-  $('#band').innerHTML=`<div><h1>${P.h1}</h1>${P.sub?`<p>${P.sub}</p>`:''}${P.meta?`<ul class="meta"><li>الإصدار <b>${VER}</b></li><li>تاريخ الإصدار <b>${fmtD(VDATE)}</b></li><li>آخر تحديث للبيانات <b>${fmtDT(D.updated)}</b></li><li>حالة البيانات <b>${dataState()}</b></li></ul>`:''}</div>${P.tools?`<div class="tools">${P.tools}</div>`:''}<p class="pstamp">${APP}، الإصدار ${VER}. آخر تحديث للبيانات: ${fmtDT(D.updated)}</p>`;
+  $('#band').innerHTML=`<div><h1>${P.h1}</h1>${P.sub?`<p>${P.sub}</p>`:''}${P.meta?`<ul class="meta"><li>الإصدار <b>${VER}</b></li><li>تاريخ الإصدار <b>${fmtD(VDATE)}</b></li><li>آخر تحديث للبيانات <b>${fmtDT(D.updated)}</b></li><li>حالة البيانات <b>${dataState()}</b></li>${SHARE?`<li>نسخة مشاركة رقم <b>${fmtN(+SHARE.rev||1)}</b></li>`:''}</ul>`:''}</div>${P.tools?`<div class="tools">${P.tools}</div>`:''}<p class="pstamp">${APP}، الإصدار ${VER}. آخر تحديث للبيانات: ${fmtDT(D.updated)}</p>`;
   $('#main').innerHTML=P.body; document.title=TITLE[V.tab]+' | '+APP; document.body.classList.remove('nav'); shown=V.tab;
   sc.forEach(([id,l,t])=>{ const e=document.querySelector(`[data-tw="${id}"]`); if(e){ e.scrollLeft=l; e.scrollTop=t; } });
   if(same){ scrollTo(0,y); if(act) document.querySelector(act)?.focus({preventScroll:true}); } save(); }
@@ -79,16 +83,19 @@ const ACT={ clear(){V.f=F0();render();}, close(){$('#dlg').close();}, nav(){docu
   csvPage(){ if(noData()||!T.length) return; dl(csv(sheet(T[0].name,T[0].cols,T[0].rows)),pageName()+'.csv'); },
   csvAll(){ if(noData()) return; dl(csv(sheet('x',detailCols(1),M.recs)),`تفاصيل_المستحقات_${stamp()}.csv`); },
   expAll(){ if(noData()) return; dl(writeXlsx(sheetsAll()),`المستحقات_المالية_${VER}_${stamp()}.xlsx`); },
-  bak(){ if(noData()) return; dl(new Blob([JSON.stringify(D)],{type:'application/json'}),`نسخة_المستحقات_المالية_${stamp()}.json`); },
-  wipe(){ if(!confirm('ستُمسح البيانات المرفوعة والأولويات والتعديلات والإعدادات من هذا الجهاز. لن تتأثر ملفاتكم الأصلية. هل تريدون المتابعة؟')) return; try{localStorage.removeItem(KEY);}catch{} D=fresh(); V.f=F0(); V.pend={}; recompute(); go('upd'); toast('مُسحت البيانات من هذا الجهاز'); },
+  bak(){ if(noData()) return; const n=`نسخة_المستحقات_المالية_${stamp()}`; dl(new Blob([JSON.stringify(payload(n,+D.rev||0))],{type:'application/json'}),n+'.json'); },
+  doImport, undoImport,
+  wipe(){ if(SHARE){ if(!confirm('تُلغى تعديلات هذا الجهاز وتعود النسخة إلى محتواها عند تصديرها. البيانات تبقى داخل الملف نفسه، ولإزالتها نهائيًا احذفوا الملف. هل تريدون المتابعة؟')) return; try{localStorage.removeItem(KEY);}catch{} last=null; V.f=F0(); V.pend={}; V.before=null; loadShare(); go('upd'); return toast('عادت النسخة إلى محتواها الأصلي'); } if(!confirm('ستُمسح البيانات المرفوعة والأولويات والتعديلات والإعدادات من هذا الجهاز. لن تتأثر ملفاتكم الأصلية. هل تريدون المتابعة؟')) return; try{localStorage.removeItem(KEY);}catch{} last=null; D=fresh(); V.f=F0(); V.pend={}; V.before=null; recompute(); go('upd'); toast('مُسحت البيانات من هذا الجهاز'); },
   dict(){ D.set.items=$('#dict').value.split('\n').map(l=>l.split(/[|،,]/)).filter(p=>p.length>=2&&clean(p[0])&&clean(p.slice(1).join(' '))).map(p=>({no:clean(p[0]),name:clean(p.slice(1).join(' '))})); recompute(); render(); toast(`حُفظ القاموس: ${plural(D.set.items.length,CI)}`); } };
-document.addEventListener('click',e=>{ const t=e.target.closest('[data-tab],[data-act],[data-go],[data-sort],[data-more],[data-tpl],[data-undo],[data-remap],[data-ed],[data-del],[data-rev]'); if(!t){ if(document.body.classList.contains('nav')&&!e.target.closest('.rail')) document.body.classList.remove('nav'); return; } const d=t.dataset;
-  if(d.tab) go(d.tab); else if(d.act) ACT[d.act]();
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-tab],[data-act],[data-go],[data-sort],[data-more],[data-tpl],[data-undo],[data-remap],[data-ed],[data-del],[data-rev],[data-ask],[data-share],[data-rmcopy]'); if(!t){ if(document.body.classList.contains('nav')&&!e.target.closest('.rail')) document.body.classList.remove('nav'); return; } const d=t.dataset;
+  if(d.tab){ if($('#dlg').open) $('#dlg').close(); go(d.tab); } else if(d.act) ACT[d.act]();
   else if(d.go){ const g=JSON.parse(d.go); if(g.f) go(g.tab||'all',{...V.f,...g.f}); else if(g.tab) go(g.tab); }
   else if(d.sort){ const [id,k]=d.sort.split('|'), s=V.sort[id]; V.sort[id]={k,d:s&&s.k===k?-s.d:(d.num!==undefined?-1:1)}; render(); }
   else if(d.more){ V.more[d.more]=1; render(); }
   else if(d.tpl){ const s=d.tpl, i=TPL[s].indexOf('أولوية الصرف'); dl(writeXlsx([{name:s==='A'?'أوامر صرف بلا سيولة':'مستحقات بلا أوامر صرف',head:TPL[s],rows:[],lists:[[i,`"${PRI.join(',')}"`]]}]),`قالب_${s==='A'?'أوامر_صرف_بلا_سيولة':'مستحقات_بلا_أوامر_صرف'}.xlsx`); }
   else if(d.undo) undo(d.undo);
+  else if(d.ask) askShare(d.ask); else if(d.share) doShare(d.share);
+  else if(d.rmcopy){ if(!confirm('حذف تعديلات هذه النسخة من هذا الجهاز؟ لا يتأثر ملفها، ويعود إلى محتواه عند تصديره.')) return; localStorage.removeItem(d.rmcopy); render(); toast('حُذفت'); }
   else if(d.ed) editForm(d.ed); else if(d.del) delRec(d.del);
   else if(d.rev){ const [k,key]=d.rev.split(/\|(.*)/), E=D.edits; if(k==='pri') delete D.pri[key]; else if(k==='mod') delete E.mod[key]; else if(k==='add'){ if(!confirm('حذف هذا المستحق المضاف يدويًا نهائيًا؟')) return; E.add=E.add.filter(a=>a.key!==key); delete D.pri[key]; } else delete E.del[key]; recompute(); render(); toast('أُلغي التعديل'); }
   else if(d.remap){ D.map[d.remap]=autoMap(D.raw[d.remap].head,d.remap); recompute(); render(); toast('أُعيد ربط الأعمدة'); } });
@@ -96,7 +103,7 @@ document.addEventListener('submit',e=>{ if(e.target.id==='ef'){ e.preventDefault
 /* سبب الأولوية يُحفظ أثناء الكتابة. وتُعاد الجداول بعد مغادرة الحقل، دون قطع النقر على ما بعده */
 let dirty=false, ptr=false; const settle=()=>setTimeout(()=>{ if(dirty&&!ptr&&!document.activeElement?.matches('[data-why],[data-pri]')) render(); },0);
 addEventListener('pointerdown',()=>{ptr=true;},true); for(const ev of ['pointerup','pointercancel']) addEventListener(ev,()=>{ ptr=false; settle(); },true); document.addEventListener('focusout',settle);
-const onInput=e=>{ const t=e.target; if(t.dataset?.why!==undefined&&t.tagName==='INPUT'){ setPri(t.dataset.why,{w:t.value}); dirty=true; return; }
+const onInput=e=>{ const t=e.target; if(t.dataset?.why!==undefined&&t.tagName==='INPUT'){ setPri(t.dataset.why,{w:t.value},1); dirty=true; return; }
   if(t.id==='q'){ if(e.isComposing) return; V.f.q=t.value; const c=t.selectionStart; render(); const n=$('#q'); n.focus(); n.setSelectionRange(c,c); } };
 document.addEventListener('input',onInput); document.addEventListener('compositionend',onInput); /* لوحات مفاتيح الجوال تكتب بالتركيب */
 document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.dataset?.why!==undefined){ render(); toast('حُفظ سبب الأولوية'); } });
@@ -109,11 +116,16 @@ document.addEventListener('change',async e=>{ const t=e.target, d=t.dataset;
   else if(t.name==='pri') t.className='ps '+PRIK[t.value];
   else if(d.pmap){ const [s,k]=d.pmap.split('|'); V.pend[s].map[k]=+t.value; render(); }
   else if(d.map){ const [s,k]=d.map.split('|'); D.map[s]={...D.map[s],[k]:+t.value}; recompute(); render(); }
-  else if(t.id==='rst'&&t.files[0]){ const f=t.files[0]; t.value=''; try{ const o=JSON.parse(await f.text()); if(!okD(o)) throw 0; if(!isEmpty()&&!confirm('استيراد النسخة يستبدل البيانات والتعديلات الحالية كلها. هل تريدون المتابعة؟')) return; const was=[D,M]; try{ D=norm(o); V.pend={}; V.f=F0(); recompute(); go('upd'); }catch(x){ [D,M]=was; render(); throw x; } toast('استُعيدت النسخة'); }catch{ toast('الملف ليس نسخة احتياطية صالحة من هذا النظام',1); } } });
+  else if(d.imp!==undefined&&t.files[0]){ const f=t.files[0]; await importFile(f); t.value=''; } });
 addEventListener('popstate',e=>{ if(e.state&&PAGES[e.state.tab]){ V.tab=e.state.tab; V.f={...F0(),...e.state.f}; render(); } });
 /* الطباعة تشمل كل صفوف الجداول، لا المعروض منها فقط */
 let pm=null; addEventListener('beforeprint',()=>{ if(isEmpty()||pm) return; pm=V.more; V.more=Object.fromEntries(T.map(t=>[t.id,1])); render(); }); addEventListener('afterprint',()=>{ if(pm){ V.more=pm; pm=null; render(); } });
-addEventListener('pagehide',()=>{ if(sv) flush(); });
+addEventListener('pagehide',()=>{ if(sv) flush(); }); document.addEventListener('visibilitychange',()=>{ if(document.hidden&&sv) flush(); }); document.addEventListener('focusout',()=>{ if(sv) flush(); });
 function tip(e){ const t=e.target.closest?.('[data-tip]'), b=$('#tip'); if(!t){b.style.display='none';return;} b.textContent=t.dataset.tip; b.style.display='block'; const r=t.getBoundingClientRect(), x=e.clientX||r.x+r.width/2, y=e.clientY||r.y; b.style.left=Math.min(innerWidth-b.offsetWidth-8,Math.max(8,x-b.offsetWidth/2))+'px'; b.style.top=Math.max(8,y-b.offsetHeight-12)+'px'; }
 document.addEventListener('pointermove',tip); document.addEventListener('focusin',tip);
-(()=>{ let o=null; try{ o=JSON.parse(localStorage.getItem(KEY)); }catch{} try{ D=okD(o)?norm(o):fresh(); recompute(); render(); }catch{ D=fresh(); recompute(); render(); } flush(); try{ history.replaceState({tab:V.tab,f:V.f},''); }catch{} })();
+/* الفتح: تعديلات هذا الجهاز على النسخة إن وُجدت، وإلا فالبيانات التي داخل الملف */
+function loadShare(){ D=norm(SHARE.data); D.rev=+SHARE.rev||D.rev; recompute(); base0=JSON.stringify(D); }
+(()=>{ let o=null, bad=!!SHEL&&!SHARE; try{ o=JSON.parse(localStorage.getItem(KEY)); }catch{}
+  if(SHARE&&(!okD(SHARE.data)||crcOf(SHARE)!==SHARE.crc)) bad=true;
+  try{ if(okD(o)){ D=norm(o); if(SHARE) D.origin={name:SHARE.name}; recompute(); } else if(SHARE&&!bad) loadShare(); else { D=fresh(); recompute(); } render(); }catch{ base0=null; D=fresh(); recompute(); render(); }
+  if(bad) ask('النسخة تالفة','<p class="flag">بيانات المشاركة داخل هذا الملف ناقصة أو تالفة. اطلبوا تصدير نسخة جديدة.</p>',''); else flush(); try{ history.replaceState({tab:V.tab,f:V.f},''); }catch{} })();

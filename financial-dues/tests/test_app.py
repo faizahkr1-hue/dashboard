@@ -2,7 +2,7 @@
 """اختبار شامل في متصفح كروم دون واجهة، على المشروع وعلى نسخة الملف الواحد.
 المتطلبات: pip install playwright openpyxl  ثم  playwright install chromium  (أو ضبط CHROME على مسار كروم المثبت)
 التشغيل: python3 tests/test_app.py"""
-import csv, json, os, sys, tempfile, openpyxl
+import csv, json, os, shutil, sys, tempfile, openpyxl
 from concurrent.futures import ProcessPoolExecutor
 from playwright.sync_api import sync_playwright
 R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -146,18 +146,63 @@ def export(s):
     allt=' '.join(str(c.value) for w in wb for r in w.iter_rows() for c in r if c.value is not None); s.ok('المصنف بلا أوزان أو درجات أو حصة أو متوسط أو جودة',[w for w in BANNED if w in allt],[]); s.ok('المصنف يضم البيانات الأصلية',{'البيانات الأصلية 1','البيانات الأصلية 2'}<=set(wb.sheetnames))
     s.go('upd'); t=openpyxl.load_workbook(s.dl('[data-tpl=A]')).active; s.ok('القالب يضم حقلي الأولوية',[c.value for c in t[1]][-2:],['أولوية الصرف','سبب الأولوية'])
     bk=s.dl('[data-act=bak]'); p.click('[data-act=wipe]'); p.wait_for_timeout(300); s.ok('مسح البيانات المحلية',s.ev('[M.recs.length,JSON.parse(localStorage.getItem(KEY)).raw]'),[0,{'A':None,'B':None}])
-    p.set_input_files('#rst',bk); p.wait_for_timeout(400); s.ok('استيراد النسخة الاحتياطية بالأولوية',s.ev(f"[M.recs.length,{SUM},M.recs[0].pri]"),[X['n'],TOT,'حرجة'])
-    bad=os.path.join(s.tmp,'bad.json'); open(bad,'w').write('{"raw":{"A":{"head":["x"],"rows":[[1]]}},"set":{},"log":[]}'); p.set_input_files('#rst',bad); p.wait_for_timeout(200); s.ok('نسخة تالفة لا تمس البيانات',s.ev('M.recs.length'),X['n'])
+    p.locator('[data-imp]').last.set_input_files(bk); p.click('[data-act=doImport]'); s.ok('استيراد النسخة الاحتياطية بالأولوية',s.ev(f"[M.recs.length,{SUM},M.recs[0].pri]"),[X['n'],TOT,'حرجة'])
+    bad=os.path.join(s.tmp,'bad.json'); open(bad,'w').write('{"raw":{"A":{"head":["x"],"rows":[[1]]}},"set":{},"log":[]}'); s.go('upd'); p.locator('[data-imp]').last.set_input_files(bad); p.wait_for_timeout(200); s.ok('نسخة تالفة لا تمس البيانات',s.ev('M.recs.length'),X['n'])
     # حفظ من النسخة السابقة ذات التقييم الآلي
     s.ev("(()=>{clearTimeout(sv);sv=0;const o=JSON.parse(JSON.stringify(D));delete o.pri;o.set={w:{value:35},pts:{A:80,B:40},th:{crit:80},minW:50,imp:{},items:[]};for(const s of 'AB')for(const k of ['pri','why','date'])delete o.map[s][k];localStorage.setItem(KEY,JSON.stringify(o))})()"); p.reload()
     s.ok('بيانات النسخة السابقة تُفتح بلا أوزان ولا أولوية آلية',s.ev(f"[{SUM},Object.keys(D.set),M.recs.every(r=>r.pri==='غير محددة')]"),[TOT,['items'],True])
     s.ev("window.print=()=>window.PR=V.tab"); s.go('upd'); p.click('[data-act=printDash]'); p.wait_for_timeout(300); s.ok('طباعة اللوحة',s.ev('PR'),'dash')
 
-PARTS=[pages,priority,editing,export]
+STATE="(()=>JSON.stringify({n:M.recs.length,v:r2(sumOf(M.recs)),r:M.recs.map(r=>[r.uid,r.contractor,r.conNo,r.itLabel,r.value,r.order,r.pri,r.why,!!r.edited]),gone:M.gone.length,items:D.set.items,up:D.updated,files:['A','B'].map(s=>D.raw[s].file)}))()"
+class Dev:
+    """جهاز مستقل: ملف تعريف متصفح خاص به ومجلد خاص به. يُغلق المتصفح ويُعاد تشغيله فعليًا"""
+    def __init__(d,pw,s,name): d.pw=pw; d.s=s; d.dir=os.path.join(s.tmp,name); os.makedirs(d.dir); d.c=None
+    def open(d,f):
+        if d.c: d.c.close()
+        d.c=d.pw.chromium.launch_persistent_context(os.path.join(d.dir,'profile'),accept_downloads=True,**({'executable_path':os.environ['CHROME']} if os.environ.get('CHROME') else {})); p=d.p=d.c.new_page()
+        p.on('pageerror',lambda e:d.s.er.append(str(e))); p.on('dialog',lambda x:x.accept()); p.on('request',lambda r:d.s.req.append(r.url) if not r.url.startswith(('file:','data:','blob:')) else None); p.goto('file://'+f); return p
+    def take(d,f): t=os.path.join(d.dir,os.path.basename(f)); shutil.copy(f,t); return t
+    def export(d,k):
+        d.p.evaluate("go('upd')"); d.p.click(f'[data-ask={k}]')
+        with d.p.expect_download() as x: d.p.click('[data-share]')
+        f=os.path.join(d.dir,x.value.suggested_filename); x.value.save_as(f); d.msg=d.p.inner_text('#toast'); return f
+def share(s):
+    """النقل بين جهازين: ملفا تعريف متصفح منفصلان"""
+    if 'dist' not in s.url: s.go('upd'); s.ok('أزرار المشاركة الثلاثة',[s.p.locator('[data-ask]').count(),s.p.get_by_text('استيراد نسخة مشاركة').count()],[2,1]); return
+    pw=s.pw; d1=Dev(pw,s,'device1'); d2=Dev(pw,s,'device2'); main=d1.take(s.url[7:]); p=d1.open(main); p.evaluate("go('upd')")
+    p.click('[data-ask=full]'); s.ok('لا تُنشأ نسخة فارغة',['لم تُنشأ أي نسخة' in p.inner_text('#dlg'),p.locator('[data-share]').count()],[True,0]); p.click('#dlg [data-act=close]')
+    for k,f in (('A',A),('B',B)): p.set_input_files(f'[data-up={k}]',f); p.wait_for_selector('.pv'); p.click('[data-act=approve]')
+    p.evaluate("go('all')"); W='سبب <b>خاص</b> </script><!-- "اقتباس" \\u003c'
+    keys=p.evaluate("[0,3,45,60].map(i=>M.recs[i].key)")
+    for k,(a,w) in zip(keys,[('حرجة',W),('عالية','توجيه'),('منخفضة',''),('غير محددة','سبب بلا أولوية')]): p.select_option(f'[data-pri="{k}"]',a); i=p.locator(f'[data-why="{k}"]'); i.fill(w); i.press('Enter')
+    p.evaluate("editForm(M.recs[7].key)"); p.fill('#ef [name=valRaw]','12345.67'); p.click('#ef button[type=submit]'); p.evaluate("delRec(M.recs[9].key)")
+    p.click('[data-act=addClaim]'); p.fill('#ef [name=contract]','C-9'); p.fill('#ef [name=ctrRaw]','مقاول مضاف'); p.fill('#ef [name=valRaw]','5000'); p.select_option('#ef [name=pri]','متوسطة'); p.click('#ef button[type=submit]')
+    p.evaluate("go('set')"); p.fill('#dict','7777 | بند يدوي'); p.click('[data-act=dict]'); a=p.evaluate(STATE)
+    f1=d1.export('full'); s.ok('اسم النسخة ورسالتها',[os.path.basename(f1).startswith('المستحقات_المالية_نسخة_مشاركة_20') and f1.endswith('.html'),d1.msg],[True,'تم تجهيز نسخة مشاركة تحتوي على جميع البيانات والتعديلات الحالية.'])
+    p=d1.open(main); s.ok('الجهاز الأول: الحفظ بعد إغلاق المتصفح وتشغيله',p.evaluate(STATE)==a)
+    # الجهاز الثاني: لا شيء محفوظ عليه
+    g=d2.take(f1); p=d2.open(g); s.ok('الجهاز الثاني: البيانات والتعديلات والأولويات مطابقة عند الفتح مباشرة',[p.evaluate('localStorage.length'),p.evaluate(STATE)==a],[0,True]); s.ok('السبب بنصه الحرفي',p.evaluate(f"M.byKey.get('{keys[0]}').why"),W)
+    s.ok('اللوحة والرسوم على الجهاز الثاني',[p.locator('.kpi').count(),p.locator('.bar').count()>20,'حرجة' in p.inner_text('#main'),'نسخة مشاركة رقم 1' in p.inner_text('#band')],[7,True,True,True])
+    s.ok('كل الصفحات تعمل على الجهاز الثاني',p.evaluate("P=>P.filter(t=>{go(t);return document.querySelector('#main').innerText.length<100})",PAGES),[])
+    p.evaluate("go('all')"); k=p.evaluate('M.recs[20].key'); p.select_option(f'[data-pri="{k}"]','عالية'); i=p.locator(f'[data-why="{k}"]'); i.fill('من الجهاز الثاني'); i.press('Enter'); p.wait_for_timeout(400); b=p.evaluate(STATE); p=d2.open(g); s.ok('الجهاز الثاني: التعديل الجديد يبقى بعد إعادة تشغيل المتصفح',[p.evaluate(STATE)==b,b!=a],[True,True])
+    f2=d2.export('new'); s.ok('اسم النسخة المحدثة','نسخة_محدثة' in f2)
+    p=d1.open(d1.take(f2)); s.ok('النسخة المحدثة تحمل التعديل الجديد إلى الجهاز الأول',[p.evaluate(STATE)==b,'رقم 2' in p.inner_text('#band')],[True,True])
+    p.evaluate("setPri(M.recs[1].key,{p:'حرجة'});flush()"); p=d1.open(main); s.ok('فتح نسخة مشاركة لا يمس بيانات الجهاز الأصلية',p.evaluate(STATE)==a)
+    # الاستيراد داخل النظام
+    p.evaluate("go('upd')"); p.locator('[data-imp]').first.set_input_files(f2); p.wait_for_selector('[data-act=doImport]'); x=p.inner_text('#dlg'); k=json.loads(b); s.ok('بطاقة الاستيراد تعرض تفاصيل النسخة',[w for w in ['اسم النسخة','نسخة_محدثة','تاريخ إنشائها','رقم الإصدار','1.0','عدد المستحقات',str(k['n']),'عدد العقود','عدد المقاولين',f"{k['v']:,.2f}",'آخر تحديث'] if w not in x],[])
+    s.ok('المعاينة لا تغير البيانات',p.evaluate(STATE)==a); p.click('[data-act=doImport]'); s.ok('الاستيراد ينقل كل شيء',p.evaluate(STATE)==b); p.wait_for_timeout(400); p.evaluate("go('upd')"); p.click('[data-act=undoImport]'); s.ok('التراجع عن الاستيراد',p.evaluate(STATE)==a)
+    p.locator('[data-imp]').first.set_input_files(f2); p.click('[data-act=doImport]'); p.wait_for_timeout(400); p=d1.open(main); s.ok('المستورد يُحفظ على الجهاز',p.evaluate(STATE)==b)
+    # ملفات غير صالحة
+    t=open(f2,encoding='utf8').read(); bad=os.path.join(s.tmp,'bad.html'); open(bad,'w',encoding='utf8').write(t.replace('من الجهاز الثاني','محرّف',1)); p.evaluate("go('upd')")
+    for n,f,w in [('نسخة محرّفة',bad,'تالف'),('ملف النظام الفارغ',s.url[7:],'لا يحتوي على بيانات')]: p.locator('[data-imp]').first.set_input_files(f); p.wait_for_timeout(300); s.ok(f'رفض {n}',[w in p.inner_text('#toast'),p.evaluate(STATE)==b],[True,True])
+    p=d2.open(bad); s.ok('فتح نسخة تالفة يعرض تحذيرًا','تالفة' in p.inner_text('#dlg'))
+    d1.c.close(); d2.c.close()
+
+PARTS=[pages,priority,editing,export,share]
 def job(a):
     u,i=a
     with sync_playwright() as pw:
-        s=S(pw,u)
+        s=S(pw,u); s.pw=pw
         try: PARTS[i](s)
         except Exception as e: s.lines.append(f'فشل توقف الجزء {PARTS[i].__name__}: {str(e)[:600]}'); s.fails.append(PARTS[i].__name__)
         l,f=s.end(); return ['\n== '+u.split('/')[-1]+': '+PARTS[i].__doc__.strip()]+l,f
